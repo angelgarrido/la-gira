@@ -9,7 +9,7 @@ Last reviewed: 2026-12-26.
 | What | Where | Notes |
 | --- | --- | --- |
 | Ticket system | GitHub Issues: <https://github.com/angelgarrido/la-gira/issues> | One issue per piece of work; branches and PRs reference it (see `CLAUDE.md` → "Branches, commits and PRs"). |
-| Board | None yet | Moviola uses a GitHub Projects board; add one here if La Gira gets its own. |
+| Board | GitHub Projects: <https://github.com/users/angelgarrido/projects/3> | "La Gira" board, linked to the repo, created 2026-12-26 with the backlog as issues #5–#16. Items without a status are unprioritized backlog. Managing it from `gh` needs the `project` scope; the stored login has it, but the `GITHUB_TOKEN` env var overrides it, so run `env -u GITHUB_TOKEN gh project …`. |
 | Claude Code config | `CLAUDE.md`, `.claude/` | Rules, reviewer agents (`pr-`, `security-`, `adversarial-reviewer`), `/commit-push-pr` and settings (attribution off, secrets and deploys blocked). Copied from Moviola on 2026-12-26 and adapted. Personal overrides go in `.claude/settings.local.json`, which git ignores. |
 | Claude Code memory | `~/.claude/projects/-Users-angel-code-la-gira/memory/` | Local to this machine, and tied to the folder path. |
 | Reference repo | Moviola: <https://github.com/angelgarrido/moviola> (local `~/code/moviola`) | Source of the conventions, CI, SST shape, realtime channel, room tokens, characters and expressions. Code reused from it is copied, not shared (see `CLAUDE.md` → "Code shared with Moviola"). |
