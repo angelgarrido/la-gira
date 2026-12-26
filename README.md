@@ -105,6 +105,10 @@ El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La
 | `functions/src` | Salas, tokens y permisos del canal en tiempo real |
 | `assets/brand` | El logo (lo genera `scripts/logo.py`) |
 
+## Marca
+
+Logo, colores, tipografía, iconos, personajes y tono de voz: [`docs/brand/brand-book.md`](docs/brand/brand-book.md). Los originales del logo están en `assets/brand/` y los genera `scripts/logo.py`.
+
 ## Pendiente
 
 Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/angelgarrido/projects/3).
