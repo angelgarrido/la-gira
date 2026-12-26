@@ -244,13 +244,18 @@ Cuándo cambia la expresión en La Gira:
 
 | Cuándo | Cómo se pone |
 | --- | --- |
-| Acierta o le adivinan lo que actúa | Eufórico, de fiesta, bailando |
-| Falla | Triste, desinflado, mano en la cara |
-| Le toca actuar | Nervioso: sudando, tragando saliva |
-| Tira un buen dado o cae en casilla buena | Contento, con gafas de sol |
-| Cae en casilla mala o le roban casillas | Sobresaltado, traicionado |
-| Llega al bis final | Castañeteando los dientes |
+| Acierta | Un destello de alegría: eufórico, de fiesta, bailando |
+| Falla | Un destello de pena: triste, desinflado, mano en la cara |
+| Ha pulsado y le toca responder | Nervioso: sudando, tragando saliva |
+| Los demás piensan la respuesta | Pensando, dudando |
+| Le toca actuar | Con ganas antes de empezar; nervioso mientras corre el tiempo |
+| No juega esa prueba | Maquinando |
+| A tirar los dados | Con ganas |
+| Espera | Tranquilo, aburrido, silbando |
 | Gana la gira | De fiesta, con estrellas en los ojos |
+| No gana | Enfurruñado, desinflado |
+
+Pendiente: que el personaje reaccione también a la casilla en la que cae (alegría en el atajo, susto en el pinchazo). Ahora en el tablero solo salta.
 
 Si hace falta una expresión nueva, se añade primero en Moviola y se copia aquí, para que los dos juegos sigan iguales.
 
