@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_TRACKS, demoMusic } from '../demo'
 import { ACT_MS, ACT_POINTS, AUDIO_SECONDS, BIS_PENALTY, BUZZ_ITEMS, CHOOSER_EVERY, DICE, Gira, MAX_PLAYERS, STEAL_STEPS, STEP_VALUES, WRONG_BUZZ } from '../engine'
-import { MAX_SETBACK, venueOf } from '../board'
+import { venueOf } from '../board'
 import { type GiraSnapshot, type MiniId, type MusicSource, SCREEN, type Square } from '../types'
 import { manualClock, seeded } from './helpers'
 
@@ -431,8 +431,8 @@ describe('board squares', () => {
 	const plain = (size: number): Square[] => Array.from({ length: size }, (_, i) => ({ kind: i === 0 ? 'start' : i === size - 1 ? 'goal' : 'neutral' }) as Square)
 
 	/** Moves player 0 by `steps` on a custom board, with the other players placed by hand */
-	async function land(square: Square, steps: number, positions: number[], size = 30, seed = 11) {
-		const { game, clock, s } = await newGame(positions.length, demoMusic, seed)
+	async function land(square: Square, steps: number, positions: number[], size = 30) {
+		const { game, clock, s } = await newGame(positions.length)
 		s.board = plain(size)
 		const target = positions[0] + steps
 		if (target < size - 1) s.board[target] = square
@@ -470,19 +470,53 @@ describe('board squares', () => {
 		expect(pos[0]).toBeLessThanOrEqual(10 + DICE.normal[1])
 	})
 
-	it('a surprise reveals its effect on landing and the square stays a surprise', async () => {
-		const { s, log } = await land({ kind: 'surprise' }, 5, [5, 12, 12])
-		expect(log[1]).toMatch(/^¡Sorpresa!/)
-		expect(log.length).toBeGreaterThanOrEqual(3)
-		expect(s.board[10]).toEqual({ kind: 'surprise' })
+	/** A random source that returns the given values in turn, then 0 */
+	const sequence = (...values: number[]) => () => values.shift() ?? 0
+
+	/** Lands player 0 on a surprise whose draw is forced by `randoms` */
+	async function landOnSurprise(randoms: number[], positions: number[], size = 30) {
+		const { game, clock, s } = await newGame(positions.length)
+		;(game as any).deps.random = sequence(...randoms)
+		s.board = plain(size)
+		s.board[positions[0] + 5] = { kind: 'surprise' }
+		s.players.forEach((p, i) => { p.pos = positions[i] })
+		s.phase = 'dice'
+		s.dice = [{ player: 0, min: 5, max: 5, value: 5 }]
+		const moving = (game as any).move()
+		await clock.advance(5000)
+		await moving
+		return { s, pos: s.players.map((p) => p.pos), log: s.move!.log.map((line) => line.text) }
+	}
+
+	// Player 0 is not last, lands on square 17 and the draw picks each effect in turn
+	it.each([
+		['a push', 0, [20, 20, 5], '¡Sorpresa! Era un empujón.'],
+		['a setback', 1, [14, 20, 5], '¡Sorpresa! Era un pinchazo.'],
+		['a shortcut', 2, [21, 20, 5], '¡Sorpresa! Era un atajo.'],
+		['a bis', 3, [23, 20, 5], '¡Sorpresa! Era un bis.'],
+		['a swap', 4, [20, 17, 5], '¡Sorpresa! Era un cambio de camerino.'],
+		['a steal', 5, [19, 18, 5], '¡Sorpresa! Era un robo.'],
+	] as const)('a surprise that turns out to be %s is revealed and applied', async (_name, index, expected, reveal) => {
+		const { s, pos, log } = await landOnSurprise([(index + 0.5) / 6, 0.999, 0], [12, 20, 5])
+		expect(log[1]).toBe(reveal)
+		expect(pos).toEqual(expected)
+		// The square keeps its secret for the next player
+		expect(s.board[17]).toEqual({ kind: 'surprise' })
 	})
 
-	it('a surprise sets back by at most the max setback, and never the player in last place', async () => {
-		for (let seed = 1; seed <= 30; seed++) {
-			const ahead = await land({ kind: 'surprise' }, 5, [12, 5, 5], 30, seed)
-			expect(ahead.pos[0]).toBeGreaterThanOrEqual(17 - MAX_SETBACK)
-			const last = await land({ kind: 'surprise' }, 5, [2, 12, 12], 30, seed)
-			expect(last.pos[0]).toBeGreaterThanOrEqual(7)
+	// Tied for last counts as last, as everywhere else in the game (e.g. everyone at the start)
+	it.each([[[2, 12, 12]], [[2, 2, 12]], [[0, 0, 0]]])('a surprise never sets back the player in last place (positions %j)', async (positions) => {
+		for (let k = 0; k < 20; k++) {
+			const { pos, log } = await landOnSurprise([k / 20, 0.999, 0], positions)
+			expect(log[1]).not.toBe('¡Sorpresa! Era un pinchazo.')
+			expect(pos[0]).toBeGreaterThanOrEqual(positions[0] + 5)
+		}
+	})
+
+	it('a surprise in the last stretch is never a shortcut', async () => {
+		for (let k = 0; k < 20; k++) {
+			const { log } = await landOnSurprise([k / 20, 0.999, 0], [20, 12, 12])
+			expect(log[1]).not.toBe('¡Sorpresa! Era un atajo.')
 		}
 	})
 
