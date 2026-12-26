@@ -111,12 +111,15 @@ Logo, colores, tipografía, iconos, personajes y tono de voz: [`docs/brand/brand
 
 ## Pendiente
 
-- Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales.
-- Si la pantalla se recarga, la partida se pierde.
-- `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
-- La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador.
-- Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa.
+Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/angelgarrido/projects/3).
+
+- Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales (#6).
+- Si la pantalla se recarga, la partida se pierde (#16).
+- `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección (#15).
+- La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador (#7).
+- Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa (#14).
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
-- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta».
-- Más minijuegos: línea de tiempo, dos verdades y una mentira, duelos y karaoke.
-- Casillas sorpresa «?», que no se sabe qué son hasta caer en ellas.
+- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).
+- Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
+- Casillas sorpresa «?», que no se sabe qué son hasta caer en ellas (#5).
+- Guía de marca (ya hay logo en `assets/brand`; falta el documento, como el de Moviola) (#8).
