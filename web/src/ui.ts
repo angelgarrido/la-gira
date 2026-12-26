@@ -2,6 +2,7 @@
 // viewers: only the controls change, depending on which player this device plays for.
 import qrcode from 'qrcode-generator'
 import { IDLE_ACTS, type Mood, characterSvg, pickMood } from './characters'
+import { venueOf } from './board'
 import { type Gira, MAX_PLAYERS, MIN_PLAYERS } from './engine'
 import { MOTION, confetti, replay } from './fx'
 import { type Point, roadPath, routePoints, stopsPerRow, townSigns } from './route'
@@ -184,7 +185,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			$('road').innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="road-edge" d="${d}"/><path class="road-bed" d="${d}"/><path class="road-line" d="${d}"/></svg>`
 			const signs = townSigns(kinds)
 			$('squares').innerHTML = s.board.map((square, i) => {
-				const badge = SQUARE_BADGE[square.kind](square)
+				const badge = square.kind === 'goal' ? esc(venueOf(s.board).name) : SQUARE_BADGE[square.kind](square)
 				const town = signs.get(i)
 				return `<div class="stop stop-${square.kind}" data-stop="${i}" style="left:${points[i].x}%;top:${points[i].y}%">${SQUARE_ICON[square.kind]}${badge ? `<b>${badge}</b>` : `<small>${i}</small>`}${town ? `<em>${esc(town)}</em>` : ''}</div>`
 			}).join('')
@@ -513,7 +514,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const ranked = [...s.players].sort((a, b) => (b.id === s.winner ? 1 : 0) - (a.id === s.winner ? 1 : 0) || b.pos - a.pos)
 		const goal = Math.max(1, s.board.length - 1)
 		return `<div class="panel end">
-			<h2 class="winner" style="color:${winner?.color ?? 'inherit'}">${winner ? `${esc(winner.name)} llena el estadio` : 'Fin de la gira'}</h2>
+			<h2 class="winner" style="color:${winner?.color ?? 'inherit'}">${winner ? `${esc(winner.name)} llena ${esc(venueOf(s.board).phrase)}` : 'Fin de la gira'}</h2>
 			<div class="podium">${ranked.map((player, i) => `<div class="bar" style="--c:${player.color};--w:${Math.max(6, Math.round((player.pos / goal) * 100))}%;--d:${i * 0.15}s"><i></i><div><span class="pos">${i + 1}º</span><span class="token">${chr(player, moodOf(player, s))}</span><span><b>${esc(player.name)}</b> · casilla ${player.pos}</span></div></div>`).join('')}</div>
 			${ctx.host ? '<div class="row"><button class="primary" data-ui="start">Otra gira</button><button class="ghost" data-ui="lobby">Cambiar jugadores o ajustes</button></div>' : ''}
 		</div>`

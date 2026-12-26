@@ -10,6 +10,25 @@ const SAFE_START = 3
 const HOT_ZONE = 5
 const SHORTCUT_STEPS = 4
 
+/** Where the tour ends. `name` goes on the board; `phrase` fits after a verb («llena el Bernabéu») */
+export const VENUES = [
+	{ name: 'Wembley', phrase: 'Wembley' },
+	{ name: 'Bernabéu', phrase: 'el Bernabéu' },
+	{ name: 'Madison Sq. Garden', phrase: 'el Madison Square Garden' },
+	{ name: 'Maracaná', phrase: 'el Maracaná' },
+	{ name: 'Estadio Azteca', phrase: 'el Estadio Azteca' },
+	{ name: 'Hollywood Bowl', phrase: 'el Hollywood Bowl' },
+	{ name: 'Tokyo Dome', phrase: 'el Tokyo Dome' },
+	{ name: 'Royal Albert Hall', phrase: 'el Royal Albert Hall' },
+	{ name: 'Palau Sant Jordi', phrase: 'el Palau Sant Jordi' },
+	{ name: 'Monumental', phrase: 'el Monumental' },
+] as const
+
+/** The venue a board ends at. A board from an older snapshot has none and gets a plain stadium. */
+export function venueOf(board: Square[]): { name: string; phrase: string } {
+	return VENUES[board.at(-1)?.venue ?? -1] ?? { name: 'Estadio', phrase: 'el estadio' }
+}
+
 function shuffle<T>(items: T[], random: () => number): T[] {
 	for (let i = items.length - 1; i > 0; i--) {
 		const j = Math.floor(random() * (i + 1))
@@ -63,5 +82,6 @@ export function generateBoard(length: BoardLength, random: () => number): Square
 		if (i === undefined) return
 		board[i] = kind === 'forward' ? { kind, steps: i >= hotStart ? 3 : between(1, 3, random) } : { kind }
 	})
+	board[size - 1].venue = between(0, VENUES.length - 1, random)
 	return board
 }

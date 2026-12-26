@@ -1,7 +1,7 @@
 // La Gira's engine. Only the host screen runs it: it takes commands (from its own buttons or
 // from the pads), changes the state and announces every change with a snapshot that all
 // devices draw. It never touches the DOM or the network: everything comes in through `Deps`.
-import { BOARD_SIZES, generateBoard } from './board'
+import { BOARD_SIZES, generateBoard, venueOf } from './board'
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { gapLyrics, makeQuestion, recitalLines } from './quiz'
@@ -328,7 +328,7 @@ export class Gira {
 		if (buzz.bis !== undefined) {
 			if (ok) {
 				s.winner = player.id
-				buzz.msg = `¡${player.name} supera el bis y llena el estadio!`
+				buzz.msg = `¡${player.name} supera el bis y llena ${venueOf(s.board).phrase}!`
 			} else {
 				player.pos = Math.max(0, player.pos - BIS_PENALTY)
 				buzz.msg = `${player.name} falla el bis y retrocede ${BIS_PENALTY} casillas.`

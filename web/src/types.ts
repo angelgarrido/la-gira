@@ -60,6 +60,8 @@ export type SquareKind = 'start' | 'neutral' | 'forward' | 'back' | 'shortcut' |
 export interface Square {
 	kind: SquareKind
 	steps?: number
+	/** Goal square only: which famous venue this tour ends at (an index into `VENUES` in board.ts) */
+	venue?: number
 }
 
 export type Stimulus =

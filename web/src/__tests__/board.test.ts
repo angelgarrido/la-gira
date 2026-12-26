@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_SIZES, MAX_SETBACK, generateBoard } from '../board'
+import { BOARD_SIZES, MAX_SETBACK, VENUES, generateBoard, venueOf } from '../board'
 import type { BoardLength } from '../types'
 import { seeded } from './helpers'
 
@@ -45,5 +45,35 @@ describe('board generation', () => {
 	it('builds a different board for a different seed', () => {
 		const kinds = (seed: number) => generateBoard('medium', seeded(seed)).map((square) => square.kind).join()
 		expect(kinds(1)).not.toBe(kinds(2))
+	})
+})
+
+describe('the final venue', () => {
+	it.each(Object.keys(BOARD_SIZES) as BoardLength[])('ends a %s tour at one of the famous venues', (length) => {
+		const board = generateBoard(length, seeded(7))
+		const goal = board.at(-1)!
+		expect(goal.kind).toBe('goal')
+		expect(VENUES[goal.venue!]).toBeDefined()
+		// Only the goal carries a venue
+		expect(board.slice(0, -1).every((square) => square.venue === undefined)).toBe(true)
+	})
+
+	it('changes from game to game', () => {
+		const venues = new Set(Array.from({ length: 40 }, (_, seed) => generateBoard('medium', seeded(seed + 1)).at(-1)!.venue))
+		expect(venues.size).toBeGreaterThan(3)
+	})
+
+	it('falls back to a plain stadium for a board without a venue', () => {
+		expect(venueOf([{ kind: 'start' }, { kind: 'goal' }])).toEqual({ name: 'Estadio', phrase: 'el estadio' })
+		const board = generateBoard('short', seeded(3))
+		expect(venueOf(board)).toBe(VENUES[board.at(-1)!.venue!])
+	})
+
+	it('names every venue for the board and for a sentence', () => {
+		for (const venue of VENUES) {
+			expect(venue.name.length).toBeGreaterThan(0)
+			expect(venue.name.length).toBeLessThanOrEqual(18)
+			expect(venue.phrase).toContain(venue.name.split(' ')[0])
+		}
 	})
 })

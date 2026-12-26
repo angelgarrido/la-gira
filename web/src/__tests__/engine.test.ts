@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_TRACKS, demoMusic } from '../demo'
 import { ACT_MS, ACT_POINTS, AUDIO_SECONDS, BIS_PENALTY, BUZZ_ITEMS, CHOOSER_EVERY, DICE, Gira, MAX_PLAYERS, STEAL_STEPS, STEP_VALUES, WRONG_BUZZ } from '../engine'
+import { venueOf } from '../board'
 import { type GiraSnapshot, type MiniId, type MusicSource, SCREEN, type Square } from '../types'
 import { manualClock, seeded } from './helpers'
 
@@ -501,6 +502,8 @@ describe('the final encore', () => {
 		await game.command(1, { a: 'show' })
 		await game.command(1, { a: 'judge', ok: true })
 		expect(s.winner).toBe(0)
+		// The message names the venue this tour ends at, not a generic stadium
+		expect(s.buzz!.msg).toContain(`llena ${venueOf(s.board).phrase}`)
 		await game.command(SCREEN, { a: 'next' })
 		expect([s.phase, s.winner]).toEqual(['end', 0])
 	})

@@ -14,7 +14,7 @@ De 2 a 8 jugadores, cada uno por su cuenta. Los equipos se forman al azar solo p
 2. **El minijuego** reparte puntos.
 3. **Los dados.** Los puntos solo deciden el dado: el mejor tira de 3 a 8, el resto de 1 a 6 y el último de 1 a 4 (con más de 2 jugadores).
 4. **El tablero.** Cada jugador avanza y cumple su casilla. Quien va último recibe un empujón de +1 si cae en una casilla sin efecto.
-5. **El bis final.** Al llegar al estadio hay que acertar una canción más. Si se falla, se retroceden 3 casillas.
+5. **El bis final.** La gira acaba en un recinto famoso, distinto en cada partida (Wembley, el Bernabéu, el Madison Square Garden…). Al llegar hay que acertar una canción más. Si se falla, se retroceden 3 casillas.
 
 Todo se dice **en voz alta**. Nadie escribe: la respuesta se grita y el resto decide si vale.
 
@@ -103,7 +103,7 @@ El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La
 | `web/src/main.ts` | Inicio: crear o unirse a una sala |
 | `web/src/characters.ts` | Los personajes y sus expresiones (de Moviola) |
 | `functions/src` | Salas, tokens y permisos del canal en tiempo real |
-| `assets/brand` | El logo |
+| `assets/brand` | El logo (lo genera `scripts/logo.py`) |
 
 ## Pendiente
 
