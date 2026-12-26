@@ -68,6 +68,7 @@ export interface SavedGira {
 	answer: Answer | null
 	plan: Performance[]
 	acted: [number, number][]
+	dueled: [number, number][]
 	lastMini?: MiniId
 	finishers: number[]
 	fxId: number
@@ -88,6 +89,7 @@ export class Gira {
 	private answer: Answer | null = null
 	private plan: Performance[] = []
 	private acted = new Map<number, number>()
+	private dueled = new Map<number, number>()
 	private lastMini?: MiniId
 	private finishers: number[] = []
 	/** Bumped whenever the item in play changes, so a stale timer can tell it is stale */
@@ -125,7 +127,7 @@ export class Gira {
 	private capture(): SavedGira {
 		return structuredClone({
 			format: SAVE_FORMAT, snap: this.snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer,
-			plan: this.plan, acted: [...this.acted], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
+			plan: this.plan, acted: [...this.acted], dueled: [...this.dueled], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
 		})
 	}
 
@@ -144,7 +146,7 @@ export class Gira {
 	static restore(deps: Deps, data: unknown): Gira | null {
 		const saved = data as Partial<SavedGira> | null
 		if (!saved || typeof saved !== 'object' || saved.format !== SAVE_FORMAT || saved.snap?.game !== 'gira') return null
-		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.finishers]
+		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.dueled, saved.finishers]
 		if (!lists.every(Array.isArray) || typeof saved.snap.room !== 'string') return null
 		return new Gira(deps, saved.snap.room, saved as SavedGira)
 	}
@@ -156,6 +158,7 @@ export class Gira {
 		this.answer = saved.answer
 		this.plan = saved.plan
 		this.acted = new Map(saved.acted)
+		this.dueled = new Map(saved.dueled)
 		this.lastMini = saved.lastMini
 		this.finishers = saved.finishers
 		this.fxId = saved.fxId + RESTORE_JUMP
@@ -235,6 +238,7 @@ export class Gira {
 		this.deck = []
 		this.known = []
 		this.acted.clear()
+		this.dueled.clear()
 		this.lastMini = undefined
 		s.board = generateBoard(s.opts.length, this.deps.random)
 		for (const player of s.players) Object.assign(player, { pos: 0, points: 0, passUsed: false })
@@ -297,6 +301,11 @@ export class Gira {
 		for (const player of s.players) player.points = 0
 		this.plan = MINIS[id].type === 'act' ? this.planPerformances(id) : []
 		s.mini = { id, item: 0, items: MINIS[id].type === 'act' ? this.plan.length : BUZZ_ITEMS }
+		if (id === 'duelo') {
+			const ids = s.players.map((p) => p.id)
+			const first = this.pickFairly(ids, this.dueled)
+			s.mini.duel = [first, this.pickFairly(ids.filter((p) => p !== first), this.dueled)]
+		}
 		await this.nextItem()
 	}
 
@@ -364,6 +373,10 @@ export class Gira {
 				steps: single ? 1 : STEP_VALUES.length,
 			}
 		}
+		if (id === 'duelo') {
+			const [a, b] = s.mini!.duel!.map((p) => s.players[p].name)
+			buzz.prompt = `Duelo: ${a} contra ${b}. ¿Qué canción es?`
+		}
 		const value = buzz.steps === 1 ? SINGLE_STEP_VALUE : STEP_VALUES[0]
 		s.phase = 'buzz'
 		s.act = undefined
@@ -389,6 +402,8 @@ export class Gira {
 		switch (cmd.a) {
 			case 'buzz':
 				if (!open || playerId === SCREEN) return
+				// In a duel only the two rivals buzz (the final encore is never a duel)
+				if (buzz.bis === undefined && s.mini?.duel && !s.mini.duel.includes(playerId)) return
 				buzz.answering = playerId
 				buzz.msg = `${s.players[playerId].name} responde en voz alta.`
 				this.fx('stamp', playerId, '¡Lo sé!')
@@ -466,10 +481,15 @@ export class Gira {
 
 	/** Random, but with memory: nobody acts twice before everyone has acted once */
 	private pickActor(candidates: number[]): number {
-		const fewest = Math.min(...candidates.map((id) => this.acted.get(id) ?? 0))
-		const actor = this.pick(candidates.filter((id) => (this.acted.get(id) ?? 0) === fewest))
-		this.acted.set(actor, fewest + 1)
-		return actor
+		return this.pickFairly(candidates, this.acted)
+	}
+
+	/** Picks among those with the fewest turns in `turns`, and counts the turn */
+	private pickFairly(candidates: number[], turns: Map<number, number>): number {
+		const fewest = Math.min(...candidates.map((id) => turns.get(id) ?? 0))
+		const chosen = this.pick(candidates.filter((id) => (turns.get(id) ?? 0) === fewest))
+		turns.set(chosen, fewest + 1)
+		return chosen
 	}
 
 	private async setupAct(id: MiniId, performance: Performance) {

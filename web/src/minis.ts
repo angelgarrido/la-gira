@@ -13,6 +13,7 @@ export const MINIS: Record<MiniId, MiniInfo> = {
 	portada: { name: 'Portada oculta', type: 'buzz', how: 'Una portada o un artista aparece tapado y se va descubriendo. Decid de quién es.' },
 	letra: { name: 'Adivina la letra', type: 'buzz', how: 'Faltan palabras en la letra. Quien pulse tiene que decirla entera.' },
 	quiz: { name: 'Quiz relámpago', type: 'buzz', how: 'Una pregunta rápida sobre una canción o un artista.' },
+	duelo: { name: 'Duelo', type: 'buzz', how: 'Dos jugadores al azar, cara a cara: solo ellos pueden pulsar. El resto hace de jurado.' },
 	tararea: { name: 'Tararea y adivina', type: 'act', how: 'A alguien le toca tararear una canción, sin letra, para que la adivinen.' },
 	mimica: { name: 'Mímica', type: 'act', how: 'Sin hablar ni cantar: mímica del título de la canción o del grupo.' },
 	dibuja: { name: 'Dibuja el título', type: 'act', how: 'Alguien dibuja el título y el resto intenta adivinarlo.' },

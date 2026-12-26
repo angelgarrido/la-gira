@@ -210,6 +210,47 @@ describe('buzzer minigames', () => {
 		expect(s.buzz!.stimulus.kind).toBe('audio')
 	})
 
+	it('duelo picks two rivals and only they can buzz; everyone else judges', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'duelo')
+		const duel = s.mini!.duel!
+		expect(duel).toHaveLength(2)
+		expect(duel[0]).not.toBe(duel[1])
+		expect(s.buzz!.stimulus.kind).toBe('audio')
+		expect(s.buzz!.prompt).toContain(s.players[duel[0]].name)
+		const onlooker = s.players.find((p) => !duel.includes(p.id))!.id
+		await game.command(onlooker, { a: 'buzz' })
+		expect(s.buzz!.answering).toBeUndefined()
+		await game.command(duel[1], { a: 'buzz' })
+		expect(s.buzz!.answering).toBe(duel[1])
+		await game.command(onlooker, { a: 'show' })
+		await game.command(onlooker, { a: 'judge', ok: true })
+		expect(points(game)[duel[1]]).toBe(STEP_VALUES[0])
+		expect(points(game).filter((_, id) => !duel.includes(id))).toEqual([0, 0])
+	})
+
+	it('the same two rivals play the whole duel', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'duelo')
+		const duel = [...s.mini!.duel!]
+		await game.command(SCREEN, { a: 'giveup' })
+		await game.command(SCREEN, { a: 'next' })
+		expect(s.mini!.item).toBe(2)
+		expect(s.mini!.duel).toEqual(duel)
+	})
+
+	it.each([[2, 1], [3, 4], [4, 7], [5, 2], [8, 9]])('nobody duels twice before everyone has duelled once (%i players, seed %i)', async (players, seed) => {
+		const { game, s } = await newGame(players, demoMusic, seed)
+		const duellists: number[] = []
+		for (let round = 0; round < Math.ceil(players / 2); round++) {
+			await play(game, 'duelo')
+			duellists.push(...s.mini!.duel!)
+			s.mini!.item = s.mini!.items // skip the songs: only who duels matters here
+		}
+		const firstRound = duellists.slice(0, players)
+		expect(new Set(firstRound).size).toBe(players)
+	})
+
 	it('quiz relámpago asks one question worth two points', async () => {
 		const { game, s } = await newGame()
 		await play(game, 'quiz')
@@ -652,6 +693,13 @@ describe('saving and restoring the game', () => {
 		await restored.command(SCREEN, { a: 'next' })
 		expect(restored.snap.mini!.item).toBe(2)
 		expect(restored.snap.act!.actor).toBe(secondActor)
+	})
+
+	it('remembers who has already duelled', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'duelo')
+		const { restored } = reload(game)
+		for (const id of s.mini!.duel!) expect((restored as any).dueled.get(id)).toBe(1)
 	})
 
 	it('remembers who has already performed', async () => {

@@ -26,6 +26,7 @@ Todo se dice **en voz alta**. Nadie escribe: la respuesta se grita y el resto de
 | Portada oculta | Pulsador | La portada aparece borrosa o tapada con piezas y se va descubriendo |
 | Adivina la letra | Pulsador | La letra en pantalla con puntos donde faltan palabras |
 | Quiz | Pulsador | Una pregunta sobre la canción con el fragmento de fondo |
+| Duelo | Pulsador | Dos jugadores al azar, cara a cara: solo ellos pueden pulsar y el resto hace de jurado. Nadie repite duelo hasta que hayan jugado todos |
 | Tararea | Actuación | Alguien tararea sin letra |
 | Mímica | Actuación | Sin hablar ni cantar: el título o el grupo |
 | Dibuja el título | Actuación | Se dibuja en el móvil y se ve en la pantalla |
@@ -122,5 +123,5 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa (#14).
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).
-- Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
+- Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10) y karaoke con Spotify (#13).
 - Guía de marca (ya hay logo en `assets/brand`; falta el documento, como el de Moviola) (#8).

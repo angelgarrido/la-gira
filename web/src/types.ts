@@ -17,7 +17,7 @@ export interface Fx {
 	text?: string
 }
 
-export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
+export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'duelo' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
 export type GiraPhase = 'lobby' | 'loading' | 'wheel' | 'buzz' | 'act' | 'dice' | 'move' | 'end'
 export type BoardLength = 'short' | 'medium' | 'long'
 
@@ -109,6 +109,8 @@ export interface GiraSnapshot {
 		/** Every few rounds the player in last place picks the minigame among `options` */
 		chooser?: number
 		options?: MiniId[]
+		/** Duelo: the two rivals, the only ones who may buzz */
+		duel?: number[]
 	}
 	buzz?: {
 		prompt: string
