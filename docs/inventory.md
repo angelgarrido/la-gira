@@ -61,8 +61,28 @@ Local files `.secrets`, `.secrets.dev` and `.secrets.prod` are ignored by git; `
 
 | Service | Used for | Notes |
 | --- | --- | --- |
-| Deezer API | Editorial playlists, 30-second previews, covers | Called from the browser with JSONP (no CORS headers). Preview URLs are signed and expire in about 15 minutes. Terms of use not read yet. |
-| LRCLIB | Lyrics | Lyrics are copyrighted: private pilot only. |
+| Deezer API | Editorial playlists, 30-second previews, covers | Called from the browser with JSONP (no CORS headers). Preview URLs are signed and expire in about 15 minutes. No registered app. See "Terms of use" below: the current use does not comply. |
+| LRCLIB | Lyrics | `fetch` from the browser, identified with the `Lrclib-Client` header as its docs require. Rate limit about 45 requests a minute per IP (90 when identified). Lyrics are copyrighted: private pilot only. |
+
+## Terms of use
+
+Read on 2026-12-26 for #14. This is a summary, not legal advice; the decisions are the owner's.
+
+**Deezer**: Terms of Use for Developers, <https://developers.deezer.com/termsofuse>, last updated 2026-10-27, French law.
+
+- API access is for developers "expressly selected and approved by DEEZER": you apply with a description of the app and get credentials. La Gira has no approved app; the public endpoints answer without a key, and the terms don't say whether they are covered.
+- Use must be private, personal and non-commercial, for the developer and the users, with no revenue of any kind.
+- §III.3: users may hear recordings, excerpts included, only through the Deezer Widget. La Gira plays the 30-second previews in its own player. The older, undated guidelines (<https://developers.deezer.com/guidelines>) still list the 30-second extract as available through the API, which contradicts this.
+- §III.2 and §III.10: no combining content with images and no derivative works, which the blurred and puzzle covers arguably are. §VI: covers belong to Deezer or the rights holders.
+- §III.4: no database or local copies (La Gira already stores nothing and re-fetches previews). §III.8: no AI or text and data mining, and a TDM opt-out such as TDMRep is required. This matters for the question bank (#12).
+- Every app must show a clearly visible Deezer logo (<https://developers.deezer.com/guidelines/logo>); the files are only for authorised partners (<https://deezerbrand.com>). Users must be told the conditions of use.
+
+**LRCLIB**: <https://lrclib.net/docs.md>
+
+- The API is open to anyone without a key, with CORS open. Clients must identify themselves (done) and respect the rate limits and `Retry-After`.
+- No terms of service and no licence for the lyrics were found. It has a flag for "a copyright violation", so lyrics are treated as protected.
+
+**Open decisions**: whether to apply to Deezer (and describe the game honestly), switch the audio to the Deezer Widget if it can hide the title, drop the blurred and puzzle covers, or move to another music source; and whether lyrics can ever be shown outside a private pilot.
 
 ## Configuration sources in the repo
 
