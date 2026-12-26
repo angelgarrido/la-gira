@@ -345,15 +345,16 @@ export class Gira {
 	/** Teams are made on the spot: two teams with one performance each, or one against all */
 	private planPerformances(id: MiniId): Performance[] {
 		const ids = shuffle(this.snap.players.map((p) => p.id), this.deps.random)
-		if (id !== 'dibuja' && ids.length >= TEAM_MIN_PLAYERS) {
-			const half = Math.ceil(ids.length / 2)
-			return [ids.slice(0, half), ids.slice(half)].map((team, i, teams) => {
-				const actor = this.pickActor(team)
-				return { actor, guessers: team.filter((p) => p !== actor), rivals: teams[1 - i], mode: 'team' as const }
-			})
-		}
+		// Performers are picked from everyone before the teams exist: picking inside random teams
+		// could leave only players who already acted to choose from
 		const first = this.pickActor(ids)
 		const second = this.pickActor(ids.filter((p) => p !== first))
+		if (id !== 'dibuja' && ids.length >= TEAM_MIN_PLAYERS) {
+			const rest = ids.filter((p) => p !== first && p !== second)
+			const half = Math.ceil(ids.length / 2) - 1
+			const teams = [[first, ...rest.slice(0, half)], [second, ...rest.slice(half)]]
+			return teams.map((team, i) => ({ actor: team[0], guessers: team.slice(1), rivals: teams[1 - i], mode: 'team' as const }))
+		}
 		return [first, second].map((actor) => ({ actor, guessers: ids.filter((p) => p !== actor), rivals: [], mode: 'all' as const }))
 	}
 

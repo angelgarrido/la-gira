@@ -341,11 +341,13 @@ describe('acting minigames', () => {
 		expect(s.act!.actor).toBe(actor)
 	})
 
-	it('nobody acts twice before everyone has acted once', async () => {
-		const { game, s } = await newGame(4)
+	// Several seeds: with one, the teams can fall so that the bug stays hidden
+	it.each([4, 5, 6, 8].flatMap((players) => [11, 1, 2, 3, 4, 5, 6, 7].map((seed) => [players, seed])))('nobody acts twice before everyone has acted once (%i players, seed %i)', async (players, seed) => {
+		const { game, s } = await newGame(players, demoMusic, seed)
 		const actors: number[] = []
-		for (const id of ['tararea', 'mimica'] as const) {
-			await play(game, id)
+		// Each acting round has two performances; play until everyone should have acted once
+		for (let round = 0; round < Math.ceil(players / 2); round++) {
+			await play(game, round % 2 ? 'mimica' : 'tararea')
 			for (let item = 0; item < 2; item++) {
 				actors.push(s.act!.actor)
 				await game.command(s.act!.actor, { a: 'start' })
@@ -353,7 +355,8 @@ describe('acting minigames', () => {
 				await game.command(SCREEN, { a: 'next' })
 			}
 		}
-		expect([...actors].sort()).toEqual([0, 1, 2, 3])
+		const firstRound = actors.slice(0, players)
+		expect(new Set(firstRound).size).toBe(players)
 	})
 
 	it('recítala gives the actor lines to read, or becomes humming when the song has no lyrics', async () => {
