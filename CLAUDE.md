@@ -8,7 +8,7 @@ Couch party game about music, in Spanish, Mario Party style. The TV (or a laptop
 
 It is the second game after Moviola (<https://github.com/angelgarrido/moviola>, local `~/code/moviola`) and copies its shape: a small SST app with `web/` (Vite + TypeScript, no framework), `functions/` (room API and IoT authorizer) and `sst.config.ts`. When in doubt, look at how Moviola does it.
 
-**Status:** the repository is being set up. The game code does not exist yet; the architecture below is the target for the first proof of concept (PoC).
+**Status:** first playable version (PoC). It has been played end to end only in demo mode in a browser; nothing has been tested against AWS, on real phones or through a whole game with real Deezer music.
 
 ## Language
 
@@ -56,9 +56,9 @@ There is no shared package yet. Code that La Gira reuses from Moviola (realtime 
 - **LRCLIB** for lyrics.
 - Deezer's terms of use have not been read yet and lyrics are copyrighted: this is a **private pilot**, don't publicise it.
 
-## Commands (target)
+## Commands
 
-Run from the repo root (workspaces `web` and `functions`, Node ≥ 22). They exist once the PoC code lands:
+Run from the repo root (workspaces `web` and `functions`, Node ≥ 22):
 
 ```bash
 npm test                                           # vitest run
@@ -108,13 +108,14 @@ Without an issue, leave out the number (`fix/encore-tie`). Branch names are lowe
 - **Edge cases as parameterised cases** (`it.each`) under one `describe`, not one test per input value.
 - **Test names describe the behaviour, in English** (`'the last player rolls the 1-4 die'`).
 - **Never weaken, skip or delete a test to make a change pass.** If a test is wrong, say so and fix it as part of the change.
-- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (75%, as in Moviola). It covers the pure logic only (engine, board, quiz, tokens, topics). CI fails below it. Raise it when coverage grows; never lower it to get a change through. New pure logic goes into `coverage.include`.
+- **Coverage floor:** a single floor for statements, branches, functions and lines, set in `vitest.config.ts` (75%, as in Moviola). It covers the pure logic only (engine, board, route, quiz, names, minis, tokens, topics). CI fails below it. Raise it when coverage grows; never lower it to get a change through. New pure logic goes into `coverage.include`.
 
-## Architecture (target)
+## Architecture
 
 - **Contract** (`web/src/types.ts`): `GiraSnapshot` goes from the screen to everyone; `GiraCommand` goes from a controller to the screen. Any protocol change starts here.
 - **Host screen** (`main.ts`): creates the room, runs the engine (`engine.ts`, class `Gira`) and publishes every snapshot through `onChange`. Like Moviola, it re-sends the snapshot as a heartbeat and whenever a controller says `hello`; the snapshot's `v` goes up with each change and clients drop older ones; each effect plays only once per `id`.
-- **Board** (`board.ts`): 20, 30 or 40 squares, generated per game under fairness rules that have their own tests.
+- **Board** (`board.ts`): 20, 30 or 40 squares, generated per game under fairness rules that have their own tests. `route.ts` is only its shape on screen: where each square sits on the winding road.
+- **Sound** (`sound.ts`): previews, demo tones and board blips. Only the host screen plays sound.
 - **Controller and viewer**: join with the room code and draw the snapshot with `ui.ts`, which serves all three roles.
 - **Channel** (`realtime.ts`): MQTT over WebSocket to IoT Core, with the room token as the password. In demo mode, or with no backend deployed, it is a `BroadcastChannel` between tabs of the same browser.
 - **Backend** (`functions/src`): `api.ts` only creates rooms and issues signed tokens (`token.ts`: room + role + expiry, no database). `authorizer.ts` checks the token and grants MQTT topics as set out in `topics.ts`. There is no music proxy: Deezer and LRCLIB are called from the browser.
@@ -132,13 +133,17 @@ Without an issue, leave out the number (`fix/encore-tie`). Branch names are lowe
 `.github/workflows/ci.yml` runs on every PR and every push to `main`:
 - `attribution`: fails if a new commit has an AI author or attribution line
 - `secrets`: a gitleaks scan for committed secrets
-- `checks` (added with the first code): `npm ci`, `test:coverage`, typecheck and build
+- `checks`: `npm ci`, `test:coverage` (tests plus the coverage floor), typecheck and build
 
 **The repository uses Git's SHA-256 object format** (64-character hashes). `actions/checkout` can't fetch it, so the workflow checks out with plain git (the `CHECKOUT` snippet in `ci.yml`). Any new workflow or tool that reads git must cope with SHA-256.
 
 ## Inventory
 
 Every external resource and configuration source (GitHub, AWS, domains, Deezer, LRCLIB, Claude, the reference repo Moviola) is listed in `docs/inventory.md`. Keep it up to date when you add, rename or retire one.
+
+## Brand
+
+The logo (the world as a wheel, its rim a skyline of landmarks, with a microphone at the hub) is in `assets/brand/`; the app icon is `web/public/favicon.svg`. Both are generated by `python3 scripts/logo.py`: edit the script, not the SVG files. There is no brand book yet: colours, typography and tone follow Moviola's (`docs/brand/brand-book.md` there). The characters are Moviola's, in `web/src/characters.ts`; the square icons are drawn in code in `web/src/ui.ts`.
 
 ## Style
 

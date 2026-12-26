@@ -25,8 +25,20 @@ env:
     git log -1 --format='Checked out %H (%s)'
 
 jobs:
-  # `checks` (npm ci, test:coverage, typecheck, build) is added with the first code: there is
-  # nothing to install or test yet. Its definition is in Moviola's ci.yml.
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        run: eval "$CHECKOUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run typecheck
+      - run: npm run build
 
   # The author is the human: no AI attribution in commit messages or authorship (see CLAUDE.md).
   attribution:
