@@ -108,6 +108,8 @@ El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La
 ## Pendiente
 
 - Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales.
+- Si la pantalla se recarga, la partida se pierde.
+- `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección.
 - La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador.
 - Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
