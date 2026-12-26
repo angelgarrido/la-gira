@@ -1,0 +1,59 @@
+/// <reference path="./.sst/platform/config.d.ts" />
+
+// La Gira: static web + a minimal API (rooms) + a realtime channel. Music and lyrics are
+// fetched by the browser straight from Deezer and LRCLIB, so no key lives here.
+// Everything sits in eu-west-3 so it can be removed in one go. Unavoidable exceptions:
+// CloudFront and its certificate (us-east-1) and the DNS record in Route 53 (global).
+export default $config({
+	app(input) {
+		return {
+			name: 'lagira',
+			removal: 'remove',
+			home: 'aws',
+			providers: {
+				aws: {
+					// In CI the credentials come from environment variables
+					profile: process.env.CI ? undefined : 'moviola-temp',
+					region: 'eu-west-3',
+					defaultTags: {
+						tags: { project: 'la-gira', owner: 'angelgarrido', managed_by: 'sst', environment: input?.stage ?? 'dev' },
+					},
+				},
+			},
+		}
+	},
+	async run() {
+		const domain = $app.stage === 'prod' ? 'lagira.agp.cat' : `${$app.stage}.lagira.agp.cat`
+		// `{app}/{stage}` keeps each deployment's topics apart on the account's shared IoT endpoint
+		const topicPrefix = `${$app.name}/${$app.stage}`
+
+		// Loaded from `.secrets` with `npm run secrets:load` (see `.secrets.template`)
+		const tokenSecret = new sst.Secret('SecretRoomTokenKey')
+
+		const realtime = new sst.aws.Realtime('Realtime', {
+			authorizer: { handler: 'functions/src/authorizer.handler', link: [tokenSecret] },
+		})
+
+		const api = new sst.aws.Function('Api', {
+			handler: 'functions/src/api.handler',
+			link: [tokenSecret],
+			timeout: '10 seconds',
+			url: { cors: { allowOrigins: [`https://${domain}`, 'http://localhost:5173'] } },
+		})
+
+		const web = new sst.aws.StaticSite('Web', {
+			path: 'web',
+			build: { command: 'npm run build', output: 'dist' },
+			dev: { command: 'npm run dev' },
+			domain,
+			environment: {
+				VITE_API_URL: api.url,
+				VITE_REALTIME_ENDPOINT: realtime.endpoint,
+				VITE_REALTIME_AUTHORIZER: realtime.authorizer,
+				VITE_TOPIC_PREFIX: topicPrefix,
+			},
+		})
+
+		return { web: web.url, api: api.url, realtimeEndpoint: realtime.endpoint }
+	},
+})

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="La Gira"><title>La Gira</title><g transform="translate(0 0) scale(1)">
+<path d="M32 4C18.700 4 8 14.700 8 28c0 16.500 19.200 29.800 22.400 31.900a3 3 0 0 0 3.200 0C36.800 57.800 56 44.500 56 28 56 14.700 45.300 4 32 4z" fill="#eef2f7"/>
+<circle cx="32" cy="28" r="17.500" fill="#090d17"/>
+<circle cx="32" cy="28" r="13.200" fill="none" stroke="#eef2f7" stroke-width="1.100" opacity=".55"/>
+<circle cx="32" cy="28" r="9.800" fill="none" stroke="#eef2f7" stroke-width="1.100" opacity=".4"/>
+<circle cx="32" cy="28" r="6.200" fill="#eef2f7"/>
+<circle cx="32" cy="28" r="1.700" fill="#090d17"/>
+<path d="M21 17.500a15.500 15.500 0 0 1 8-4.600" fill="none" stroke="#eef2f7" stroke-width="1.800" stroke-linecap="round" opacity=".7"/>
+</g></svg>

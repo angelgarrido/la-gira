@@ -1,0 +1,530 @@
+import { describe, expect, it } from 'vitest'
+import { DEMO_TRACKS, demoMusic } from '../demo'
+import { ACT_MS, ACT_POINTS, AUDIO_SECONDS, BIS_PENALTY, BUZZ_ITEMS, CHOOSER_EVERY, DICE, Gira, MAX_PLAYERS, STEAL_STEPS, STEP_VALUES, WRONG_BUZZ } from '../engine'
+import { type GiraSnapshot, type MiniId, type MusicSource, SCREEN, type Square } from '../types'
+import { manualClock, seeded } from './helpers'
+
+async function newGame(players = 4, music: MusicSource = demoMusic, seed = 11) {
+	const clock = manualClock()
+	const snapshots: GiraSnapshot[] = []
+	const game = new Gira({ music, sleep: clock.sleep, now: clock.now, random: seeded(seed), onChange: (s) => snapshots.push(s) }, 'TEST1')
+	while (game.snap.players.length < players) game.addPlayer()
+	await game.start()
+	return { game, clock, snapshots, s: game.snap }
+}
+
+/** Forces the minigame of the round (the wheel is random) and starts it */
+async function play(game: Gira, id: MiniId) {
+	game.snap.phase = 'wheel'
+	game.snap.mini = { id, item: 0, items: 0 }
+	await game.command(SCREEN, { a: 'go' })
+}
+
+/** The answer the engine keeps to itself, read from its private state for the tests only */
+const secretAnswer = (game: Gira) => (game as any).answer as { text: string; detail?: string }
+const points = (game: Gira) => game.snap.players.map((p) => p.points)
+
+/** Answers the current buzzer item: `who` buzzes and someone else marks it */
+async function answer(game: Gira, who: number, ok: boolean) {
+	const judge = game.snap.players.find((p) => p.id !== who)!.id
+	await game.command(who, { a: 'buzz' })
+	await game.command(judge, { a: 'show' })
+	await game.command(judge, { a: 'judge', ok })
+}
+
+describe('lobby', () => {
+	it('gives every player a different name, colour and character, up to the limit', () => {
+		const game = new Gira({ music: demoMusic, sleep: async () => {}, now: () => 0, random: seeded(2), onChange: () => {} }, 'TEST1')
+		for (let i = 0; i < 20; i++) game.addPlayer()
+		const { players } = game.snap
+		expect(players).toHaveLength(MAX_PLAYERS)
+		expect(new Set(players.map((p) => p.name)).size).toBe(MAX_PLAYERS)
+		expect(new Set(players.map((p) => p.color)).size).toBe(MAX_PLAYERS)
+		expect(new Set(players.map((p) => p.avatar)).size).toBe(MAX_PLAYERS)
+	})
+
+	it('renames, changes character, counts pads and never drops below two players', () => {
+		const game = new Gira({ music: demoMusic, sleep: async () => {}, now: () => 0, random: seeded(2), onChange: () => {} }, 'TEST1')
+		const before = game.snap.players[0].avatar
+		game.renamePlayer(0, '  Lola  ')
+		game.renamePlayer(1, '   ')
+		game.cycleAvatar(0)
+		game.setPads({ 1: 2 })
+		game.setOptions({ length: 'short' })
+		game.removeLastPlayer()
+		expect(game.snap.players).toHaveLength(2)
+		expect(game.snap.players[0].name).toBe('Lola')
+		expect(game.snap.players[1].name).not.toBe('')
+		expect(game.snap.players[0].avatar).not.toBe(before)
+		expect(game.snap.players.map((p) => p.pads)).toEqual([0, 2])
+		expect(game.snap.opts.length).toBe('short')
+	})
+})
+
+describe('starting a game', () => {
+	it('builds the board, puts everyone at the start and spins the wheel', async () => {
+		const { s } = await newGame()
+		expect([s.phase, s.round, s.board.length]).toEqual(['wheel', 1, 30])
+		expect(s.players.every((p) => p.pos === 0 && p.points === 0)).toBe(true)
+		expect(s.mini?.id).toBeTruthy()
+	})
+
+	it('goes back to the lobby with a message when the music cannot be loaded or is too short', async () => {
+		const broken: MusicSource = { ...demoMusic, tracks: async () => { throw new Error('Sin conexión') } }
+		const short: MusicSource = { ...demoMusic, tracks: async () => DEMO_TRACKS.slice(0, 3) }
+		expect((await newGame(2, broken)).s).toMatchObject({ phase: 'lobby', error: 'Sin conexión' })
+		expect((await newGame(2, short)).s).toMatchObject({ phase: 'lobby', error: 'Esa lista tiene muy pocas canciones para jugar.' })
+	})
+
+	it('never plays the same minigame twice in a row', async () => {
+		const { game, s } = await newGame()
+		let previous: MiniId | undefined
+		for (let round = 0; round < 30; round++) {
+			const id = s.mini!.id ?? s.mini!.options![0]
+			if (s.mini!.options) expect(s.mini!.options).not.toContain(previous)
+			else expect(id).not.toBe(previous)
+			;(game as any).lastMini = id
+			previous = id
+			;(game as any).nextRound()
+		}
+	})
+
+	it(`lets the player in last place choose the minigame every ${CHOOSER_EVERY} rounds`, async () => {
+		const { game, s } = await newGame()
+		s.players.forEach((p, i) => { p.pos = i === 2 ? 1 : 5 })
+		;(game as any).nextRound()
+		;(game as any).nextRound()
+		expect(s.round).toBe(CHOOSER_EVERY)
+		expect(s.mini).toMatchObject({ chooser: 2, item: 0 })
+		expect(s.mini!.options).toHaveLength(3)
+		await game.command(SCREEN, { a: 'go' })
+		await game.command(0, { a: 'pick', id: s.mini!.options![0] })
+		expect([s.phase, s.mini!.id]).toEqual(['wheel', undefined])
+		await game.command(2, { a: 'pick', id: s.mini!.options![1] })
+		expect(s.mini!.id).toBe(s.mini!.options![1])
+	})
+})
+
+describe('buzzer minigames', () => {
+	it('keeps the answer out of the snapshot until someone checks it', async () => {
+		const { game, snapshots, s } = await newGame()
+		await play(game, 'fragmento')
+		const { text } = secretAnswer(game)
+		expect(JSON.stringify(snapshots.at(-1))).not.toContain(text)
+		await game.command(1, { a: 'buzz' })
+		expect(s.buzz!.answer).toBeUndefined()
+		await game.command(0, { a: 'show' })
+		expect(s.buzz!.answer!.text).toBe(text)
+	})
+
+	it('the first buzz answers, nobody marks their own answer, and a right one scores the step value', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'fragmento')
+		expect(s.buzz).toMatchObject({ step: 0, steps: 3, value: STEP_VALUES[0], stimulus: { kind: 'audio', seconds: AUDIO_SECONDS[0], play: 1 } })
+		await game.command(1, { a: 'buzz' })
+		await game.command(2, { a: 'buzz' })
+		expect(s.buzz!.answering).toBe(1)
+		await game.command(3, { a: 'judge', ok: true }) // not shown yet
+		expect(s.buzz!.done).toBe(false)
+		await game.command(3, { a: 'show' })
+		await game.command(1, { a: 'judge', ok: true }) // own answer
+		expect(s.buzz!.done).toBe(false)
+		await game.command(3, { a: 'judge', ok: true })
+		expect(points(game)).toEqual([0, STEP_VALUES[0], 0, 0])
+		expect(s.buzz!.done).toBe(true)
+	})
+
+	it('each extra hint plays more of the song and lowers the prize', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'fragmento')
+		await game.command(SCREEN, { a: 'more' })
+		expect(s.buzz).toMatchObject({ step: 1, value: STEP_VALUES[1], stimulus: { seconds: AUDIO_SECONDS[1], play: 2 } })
+		await game.command(SCREEN, { a: 'again' })
+		await game.command(SCREEN, { a: 'more' })
+		await game.command(SCREEN, { a: 'more' }) // no more hints left
+		expect(s.buzz).toMatchObject({ step: 2, value: STEP_VALUES[2], stimulus: { seconds: AUDIO_SECONDS[2], play: 4 } })
+		await answer(game, 0, true)
+		expect(points(game)[0]).toBe(STEP_VALUES[2])
+	})
+
+	it('a wrong answer costs a point and closes the song for everyone', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'fragmento')
+		await answer(game, 2, false)
+		expect(points(game)).toEqual([0, 0, WRONG_BUZZ, 0])
+		await game.command(0, { a: 'buzz' })
+		expect(s.buzz).toMatchObject({ done: true, answering: 2 })
+	})
+
+	it('giving up shows the answer and nobody scores', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'fragmento')
+		await game.command(SCREEN, { a: 'giveup' })
+		expect(s.buzz).toMatchObject({ done: true, answer: { text: secretAnswer(game).text } })
+		expect(points(game)).toEqual([0, 0, 0, 0])
+	})
+
+	it(`plays ${BUZZ_ITEMS} songs and then hands out the dice`, async () => {
+		const { game, s } = await newGame()
+		await play(game, 'fragmento')
+		for (let item = 1; item <= BUZZ_ITEMS; item++) {
+			expect(s.mini!.item).toBe(item)
+			await game.command(SCREEN, { a: 'next' }) // not finished: ignored
+			expect(s.mini!.item).toBe(item)
+			await answer(game, 0, true)
+			await game.command(SCREEN, { a: 'next' })
+		}
+		expect(s.phase).toBe('dice')
+		expect(s.buzz).toBeUndefined()
+	})
+
+	it('portada oculta uncovers the picture step by step', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'portada')
+		const stimulus = s.buzz!.stimulus
+		expect(stimulus).toMatchObject({ kind: 'image', level: 0 })
+		if (stimulus.kind !== 'image') throw new Error('expected an image')
+		expect([...stimulus.tiles].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i))
+		await game.command(SCREEN, { a: 'more' })
+		expect(s.buzz).toMatchObject({ value: STEP_VALUES[1], stimulus: { level: 1 } })
+	})
+
+	it('adivina la letra shows lines with gaps and reveals them complete', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'letra')
+		const stimulus = s.buzz!.stimulus
+		if (stimulus.kind !== 'lyrics') throw new Error('expected lyrics')
+		expect(stimulus.lines).toHaveLength(4)
+		expect(stimulus.lines.every((line) => line.includes('·'))).toBe(true)
+		expect(s.buzz).toMatchObject({ steps: 1, value: 2 })
+		await answer(game, 1, true)
+		expect(s.buzz!.answer!.lines!.every((line) => !line.includes('·'))).toBe(true)
+		expect(points(game)[1]).toBe(2)
+	})
+
+	it('adivina la letra falls back to a sound clip when no song has lyrics', async () => {
+		const mute: MusicSource = { ...demoMusic, lyrics: async () => null }
+		const { game, s } = await newGame(4, mute)
+		await play(game, 'letra')
+		expect(s.buzz!.stimulus.kind).toBe('audio')
+	})
+
+	it('quiz relámpago asks one question worth two points', async () => {
+		const { game, s } = await newGame()
+		await play(game, 'quiz')
+		expect(s.buzz).toMatchObject({ steps: 1, value: 2, stimulus: { kind: 'question' } })
+		await game.command(SCREEN, { a: 'more' })
+		expect(s.buzz!.step).toBe(0)
+	})
+})
+
+describe('acting minigames', () => {
+	it('with four players makes two teams and each performs once', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'tararea')
+		const first = { ...s.act! }
+		expect(first).toMatchObject({ mode: 'team', state: 'ready', kind: 'tararea' })
+		expect(first.guessers).toHaveLength(1)
+		expect(first.rivals).toHaveLength(2)
+		expect(new Set([first.actor, ...first.guessers, ...first.rivals]).size).toBe(4)
+		expect(first.secret).toEqual([secretAnswer(game).text, secretAnswer(game).detail])
+		expect(s.mini!.items).toBe(2)
+	})
+
+	it('only the actor runs the performance, and a quick guess gives the whole team three points', async () => {
+		const { game, clock, s } = await newGame(4)
+		await play(game, 'mimica')
+		const { actor, guessers, rivals } = s.act!
+		await game.command(guessers[0], { a: 'start' })
+		expect(s.act!.state).toBe('ready')
+		await game.command(actor, { a: 'start' })
+		expect(s.act).toMatchObject({ state: 'running', endsAt: clock.now() + ACT_MS })
+		await clock.advance(10_000)
+		await game.command(rivals[0], { a: 'got' })
+		expect(s.act!.state).toBe('running')
+		await game.command(actor, { a: 'got' })
+		expect(s.act).toMatchObject({ state: 'done', answer: { text: secretAnswer(game).text } })
+		expect(s.players[actor].points).toBe(ACT_POINTS.fast)
+		expect(s.players[guessers[0]].points).toBe(ACT_POINTS.fast)
+		expect(rivals.map((id) => s.players[id].points)).toEqual([0, 0])
+	})
+
+	it('a guess in the second half of the time is worth two', async () => {
+		const { game, clock, s } = await newGame(4)
+		await play(game, 'tararea')
+		const { actor } = s.act!
+		await game.command(actor, { a: 'start' })
+		await clock.advance(ACT_MS / 2 + 1000)
+		await game.command(actor, { a: 'got' })
+		expect(s.players[actor].points).toBe(ACT_POINTS.slow)
+	})
+
+	it('when time runs out the other team gets one rebound guess', async () => {
+		const { game, clock, s } = await newGame(4)
+		await play(game, 'tararea')
+		const { actor, guessers, rivals } = s.act!
+		await game.command(actor, { a: 'start' })
+		await clock.advance(ACT_MS)
+		expect(s.act!.state).toBe('rebound')
+		await game.command(actor, { a: 'got', by: guessers[0] }) // own team cannot take the rebound
+		expect(s.act!.state).toBe('rebound')
+		await game.command(actor, { a: 'got', by: rivals[1] })
+		expect(s.act!.state).toBe('done')
+		expect(s.players[rivals[1]].points).toBe(ACT_POINTS.rebound)
+		expect(s.players[actor].points).toBe(0)
+	})
+
+	it('a rebound nobody takes ends the performance without points, and a finished one ignores its old clock', async () => {
+		const { game, clock, s } = await newGame(4)
+		await play(game, 'tararea')
+		await game.command(s.act!.actor, { a: 'start' })
+		await clock.advance(ACT_MS)
+		await game.command(s.act!.actor, { a: 'nobody' })
+		expect(s.act!.state).toBe('done')
+		expect(points(game)).toEqual([0, 0, 0, 0])
+		await game.command(SCREEN, { a: 'next' })
+		await game.command(s.act!.actor, { a: 'start' })
+		await game.command(s.act!.actor, { a: 'got' })
+		await clock.advance(ACT_MS * 2)
+		expect(s.act!.state).toBe('done')
+	})
+
+	it('dibuja el título is one against all: the artist and whoever guesses both score', async () => {
+		const { game, clock, s } = await newGame(4)
+		await play(game, 'dibuja')
+		const { actor, guessers } = s.act!
+		expect(s.act).toMatchObject({ mode: 'all', rivals: [] })
+		expect(guessers).toHaveLength(3)
+		await game.command(actor, { a: 'stroke', points: [1, 2], fresh: true }) // not started yet
+		await game.command(actor, { a: 'start' })
+		await game.command(actor, { a: 'stroke', points: [10, 10, 20, 20], fresh: true })
+		await game.command(actor, { a: 'stroke', points: [30, 30], fresh: false })
+		await game.command(guessers[0], { a: 'stroke', points: [99, 99], fresh: true })
+		await game.command(actor, { a: 'stroke', points: [500, 500], fresh: true })
+		expect(s.act!.strokes).toEqual([[10, 10, 20, 20, 30, 30], [500, 500]])
+		await game.command(actor, { a: 'clear' })
+		expect(s.act!.strokes).toEqual([])
+		await game.command(actor, { a: 'got' }) // needs to say who guessed
+		await game.command(actor, { a: 'got', by: actor })
+		expect(s.act!.state).toBe('running')
+		await clock.advance(5000)
+		await game.command(actor, { a: 'got', by: guessers[1] })
+		expect(s.players[actor].points).toBe(ACT_POINTS.fast)
+		expect(s.players[guessers[1]].points).toBe(ACT_POINTS.fast)
+		expect(s.players[guessers[0]].points).toBe(0)
+	})
+
+	it('one against all has no rebound when time runs out', async () => {
+		const { game, clock, s } = await newGame(3)
+		await play(game, 'mimica') // three players are too few for teams
+		expect(s.act!.mode).toBe('all')
+		await game.command(s.act!.actor, { a: 'start' })
+		await clock.advance(ACT_MS)
+		expect(s.act).toMatchObject({ state: 'done', answer: { text: secretAnswer(game).text } })
+	})
+
+	it('a player can hand over the spotlight once per game, within their own team', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'tararea')
+		const { actor, guessers } = s.act!
+		await game.command(guessers[0], { a: 'pass' })
+		expect(s.act!.actor).toBe(actor)
+		await game.command(actor, { a: 'pass' })
+		expect(s.act!.actor).toBe(guessers[0])
+		expect(s.act!.guessers).toEqual([actor])
+		expect(s.players[actor].passUsed).toBe(true)
+		// the new actor passes it back, and then the first one has no pass left
+		await game.command(guessers[0], { a: 'pass' })
+		expect(s.act!.actor).toBe(actor)
+		await game.command(actor, { a: 'pass' })
+		expect(s.act!.actor).toBe(actor)
+	})
+
+	it('nobody acts twice before everyone has acted once', async () => {
+		const { game, s } = await newGame(4)
+		const actors: number[] = []
+		for (const id of ['tararea', 'mimica'] as const) {
+			await play(game, id)
+			for (let item = 0; item < 2; item++) {
+				actors.push(s.act!.actor)
+				await game.command(s.act!.actor, { a: 'start' })
+				await game.command(s.act!.actor, { a: 'got' })
+				await game.command(SCREEN, { a: 'next' })
+			}
+		}
+		expect([...actors].sort()).toEqual([0, 1, 2, 3])
+	})
+
+	it('recítala gives the actor lines to read, or becomes humming when the song has no lyrics', async () => {
+		const poem = Array.from({ length: 8 }, (_, i) => `Verso número ${i + 1} de una canción inventada`)
+		const withLyrics = await newGame(4, { ...demoMusic, lyrics: async () => poem })
+		await play(withLyrics.game, 'recitala')
+		expect(withLyrics.s.act!.kind).toBe('recitala')
+		expect(withLyrics.s.act!.secret).toEqual(poem.slice(0, 6))
+
+		const mute: MusicSource = { ...demoMusic, lyrics: async () => null }
+		const without = await newGame(4, mute)
+		await play(without.game, 'recitala')
+		expect(without.s.act).toMatchObject({ kind: 'tararea', secret: [secretAnswer(without.game).text, secretAnswer(without.game).detail] })
+	})
+})
+
+describe('dice', () => {
+	async function finishMini(game: Gira, scores: number[]) {
+		await play(game, 'quiz')
+		game.snap.players.forEach((p, i) => { p.points = scores[i] })
+		;(game as any).endMini()
+	}
+	const range = (game: Gira, player: number) => { const roll = game.snap.dice!.find((r) => r.player === player)!; return [roll.min, roll.max] }
+
+	it('the best of the minigame rolls a better die and the worst a shorter one', async () => {
+		const { game } = await newGame(4)
+		await finishMini(game, [5, 2, 2, -1])
+		expect(range(game, 0)).toEqual([...DICE.best])
+		expect(range(game, 1)).toEqual([...DICE.normal])
+		expect(range(game, 2)).toEqual([...DICE.normal])
+		expect(range(game, 3)).toEqual([...DICE.worst])
+		expect(game.snap.dice!.map((r) => r.player)).toEqual([0, 1, 2, 3]) // ordered by result
+	})
+
+	it.each([
+		['everyone tied rolls the normal die', [2, 2, 2], [DICE.normal, DICE.normal, DICE.normal]],
+		['tied winners all roll the better die', [3, 3, 0], [DICE.best, DICE.best, DICE.worst]],
+	])('%s', async (_name, scores, expected) => {
+		const { game } = await newGame(3)
+		await finishMini(game, scores)
+		expect([0, 1, 2].map((id) => range(game, id))).toEqual(expected.map((d) => [...d]))
+	})
+
+	it('with two players nobody is punished with the short die', async () => {
+		const { game } = await newGame(2)
+		await finishMini(game, [3, 0])
+		expect([range(game, 0), range(game, 1)]).toEqual([[...DICE.best], [...DICE.normal]])
+	})
+
+	it('each player rolls once within their range, and the board moves only when all have rolled', async () => {
+		const { game, clock, s } = await newGame(3)
+		await finishMini(game, [4, 1, 0])
+		await game.command(0, { a: 'roll' })
+		const first = s.dice!.find((r) => r.player === 0)!.value!
+		await game.command(0, { a: 'roll' })
+		expect(s.dice!.find((r) => r.player === 0)!.value).toBe(first)
+		expect(first).toBeGreaterThanOrEqual(DICE.best[0])
+		expect(first).toBeLessThanOrEqual(DICE.best[1])
+		expect(s.phase).toBe('dice')
+		await game.command(SCREEN, { a: 'rollAll' })
+		expect(s.phase).toBe('move')
+		expect(s.players.every((p) => p.pos === 0)).toBe(true) // moves are paced, one player at a time
+		await clock.advance(10_000)
+		expect(s.move!.done).toBe(true)
+		expect(s.players.every((p) => p.pos > 0)).toBe(true)
+		await game.command(SCREEN, { a: 'next' })
+		expect([s.phase, s.round]).toEqual(['wheel', 2])
+	})
+})
+
+describe('board squares', () => {
+	const plain = (size: number): Square[] => Array.from({ length: size }, (_, i) => ({ kind: i === 0 ? 'start' : i === size - 1 ? 'goal' : 'neutral' }) as Square)
+
+	/** Moves player 0 by `steps` on a custom board, with the other players placed by hand */
+	async function land(square: Square, steps: number, positions: number[], size = 30) {
+		const { game, clock, s } = await newGame(positions.length)
+		s.board = plain(size)
+		const target = positions[0] + steps
+		if (target < size - 1) s.board[target] = square
+		s.players.forEach((p, i) => { p.pos = positions[i] })
+		s.phase = 'dice'
+		s.dice = [{ player: 0, min: steps, max: steps, value: steps }]
+		const moving = (game as any).move()
+		await clock.advance(5000)
+		await moving
+		return { game, clock, s, pos: s.players.map((p) => p.pos), log: s.move!.log.map((line) => line.text) }
+	}
+
+	it.each([
+		['a push moves you forward', { kind: 'forward', steps: 3 } as Square, [5, 12, 12], [13, 12, 12]],
+		['a setback moves you back', { kind: 'back', steps: 2 } as Square, [5, 12, 12], [8, 12, 12]],
+		['a shortcut jumps ahead', { kind: 'shortcut', steps: 4 } as Square, [5, 12, 12], [14, 12, 12]],
+		['a swap trades places with the leader', { kind: 'swap' } as Square, [5, 20, 12], [20, 10, 12]],
+		['a swap does nothing for whoever leads', { kind: 'swap' } as Square, [15, 12, 9], [20, 12, 9]],
+		[`a steal takes ${STEAL_STEPS} squares from the leader`, { kind: 'steal' } as Square, [5, 20, 12], [10 + STEAL_STEPS, 20 - STEAL_STEPS, 12]],
+		['a plain square gives the player in last place one extra step', { kind: 'neutral' } as Square, [5, 12, 12], [11, 12, 12]],
+		['a plain square gives nothing to anyone else', { kind: 'neutral' } as Square, [12, 5, 12], [17, 5, 12]],
+	])('%s', async (_name, square, positions, expected) => {
+		expect((await land(square, 5, positions)).pos).toEqual(expected)
+	})
+
+	it('a steal with everyone else still at the start has nobody to rob', async () => {
+		const { pos, log } = await land({ kind: 'steal' }, 5, [0, 0])
+		expect(pos).toEqual([5, 0])
+		expect(log.at(-1)).toBe('Casilla de robo, pero no hay a quién robar.')
+	})
+
+	it('a bis rolls an extra normal die', async () => {
+		const { pos } = await land({ kind: 'bis' }, 5, [5, 12])
+		expect(pos[0]).toBeGreaterThanOrEqual(10 + DICE.normal[0])
+		expect(pos[0]).toBeLessThanOrEqual(10 + DICE.normal[1])
+	})
+
+	it('nobody moves past the goal', async () => {
+		const { pos } = await land({ kind: 'neutral' }, 8, [25, 3], 30)
+		expect(pos[0]).toBe(29)
+	})
+})
+
+describe('the final encore', () => {
+	/** Player 0 reaches the goal and the round is acknowledged */
+	async function reachGoal() {
+		const game = await newGame(3)
+		const { s, clock } = game
+		s.players[0].pos = s.board.length - 3
+		s.phase = 'dice'
+		s.dice = [{ player: 0, min: 6, max: 6, value: 6 }]
+		const moving = (game.game as any).move()
+		await clock.advance(5000)
+		await moving
+		await game.game.command(SCREEN, { a: 'next' })
+		return game
+	}
+
+	it('whoever reaches the goal must name one last song, with no way to give up', async () => {
+		const { game, s } = await reachGoal()
+		expect(s.phase).toBe('buzz')
+		expect(s.buzz).toMatchObject({ bis: 0, answering: 0, steps: 1, stimulus: { kind: 'audio', seconds: AUDIO_SECONDS[2] } })
+		await game.command(SCREEN, { a: 'giveup' })
+		await game.command(1, { a: 'buzz' })
+		expect(s.buzz).toMatchObject({ done: false, answering: 0 })
+	})
+
+	it('passing the encore wins the game', async () => {
+		const { game, s } = await reachGoal()
+		await game.command(1, { a: 'show' })
+		await game.command(1, { a: 'judge', ok: true })
+		expect(s.winner).toBe(0)
+		await game.command(SCREEN, { a: 'next' })
+		expect([s.phase, s.winner]).toEqual(['end', 0])
+	})
+
+	it(`failing it sends the player back ${BIS_PENALTY} squares and the game goes on`, async () => {
+		const { game, s } = await reachGoal()
+		const goal = s.board.length - 1
+		await game.command(1, { a: 'show' })
+		await game.command(1, { a: 'judge', ok: false })
+		expect(s.players[0].pos).toBe(goal - BIS_PENALTY)
+		expect(s.winner).toBeUndefined()
+		await game.command(SCREEN, { a: 'next' })
+		expect([s.phase, s.round]).toEqual(['wheel', 2])
+	})
+
+	it('a new game after the end resets the board and the players', async () => {
+		const { game, s } = await reachGoal()
+		await game.command(1, { a: 'show' })
+		await game.command(1, { a: 'judge', ok: true })
+		await game.command(SCREEN, { a: 'next' })
+		await game.start()
+		expect([s.phase, s.round, s.winner]).toEqual(['wheel', 1, undefined])
+		expect(s.players.every((p) => p.pos === 0)).toBe(true)
+		game.backToLobby()
+		expect(s.phase).toBe('lobby')
+	})
+})

@@ -1,0 +1,22 @@
+// The minigames of the pilot: what each is called and how it is explained on screen.
+import type { MiniId } from './types'
+
+export interface MiniInfo {
+	name: string
+	how: string
+	/** `buzz`: everyone at once, first to hit the buzzer answers. `act`: someone performs. */
+	type: 'buzz' | 'act'
+}
+
+export const MINIS: Record<MiniId, MiniInfo> = {
+	fragmento: { name: 'Fragmento relámpago', type: 'buzz', how: 'Suena 1 segundo de una canción. Si nadie la sabe, 3 y luego 5. Cuanto antes, más puntos.' },
+	portada: { name: 'Portada oculta', type: 'buzz', how: 'Una portada o un artista aparece tapado y se va descubriendo. Decid de quién es.' },
+	letra: { name: 'Adivina la letra', type: 'buzz', how: 'Faltan palabras en la letra. Quien pulse tiene que decirla entera.' },
+	quiz: { name: 'Quiz relámpago', type: 'buzz', how: 'Una pregunta rápida sobre una canción o un artista.' },
+	tararea: { name: 'Tararea y adivina', type: 'act', how: 'A alguien le toca tararear una canción, sin letra, para que la adivinen.' },
+	mimica: { name: 'Mímica', type: 'act', how: 'Sin hablar ni cantar: mímica del título de la canción o del grupo.' },
+	dibuja: { name: 'Dibuja el título', type: 'act', how: 'Alguien dibuja el título y el resto intenta adivinarlo.' },
+	recitala: { name: 'Recítala', type: 'act', how: 'Alguien recita la letra como un poema dramático, sin cantar.' },
+}
+
+export const MINI_IDS = Object.keys(MINIS) as MiniId[]
