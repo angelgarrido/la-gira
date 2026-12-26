@@ -1,0 +1,16 @@
+node_modules
+.sst
+dist
+coverage
+*.log
+
+# Secretos y entorno local
+.secrets
+.secrets*
+.secrets.*
+!.secrets.template
+.env*
+!.env.example
+
+# Claude Code: personal local settings
+.claude/settings.local.json
