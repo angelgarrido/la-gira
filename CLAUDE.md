@@ -75,7 +75,7 @@ Before handing over, run `npm run test:coverage`, `npm run typecheck` and `npm r
 
 ## Branches, commits and PRs
 
-Tickets are GitHub issues (<https://github.com/angelgarrido/la-gira/issues>). Use the issue number when there is one.
+Tickets are GitHub issues, tracked on the "La Gira" board (<https://github.com/users/angelgarrido/projects/3>; see `docs/inventory.md`). Use the issue number when there is one.
 
 | Type | Branch | Example |
 | --- | --- | --- |
