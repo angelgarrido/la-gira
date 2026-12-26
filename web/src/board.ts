@@ -39,6 +39,29 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 
 const between = (min: number, max: number, random: () => number) => min + Math.floor(random() * (max - min + 1))
 
+/** Shortcuts stay away from the goal so they never jump straight over the last stretch */
+export function shortcutFits(index: number, size: number): boolean {
+	const hotStart = size - 2 - HOT_ZONE + 1
+	return index < hotStart - SHORTCUT_STEPS
+}
+
+/** What a surprise square can turn out to be, all equally likely */
+export const SURPRISES = ['forward', 'back', 'shortcut', 'bis', 'swap', 'steal'] as const
+export type Surprise = (typeof SURPRISES)[number]
+
+/**
+ * The effect hidden in a surprise square, drawn when someone lands on it. The player in last
+ * place never draws a setback (rule: the last one gets help), a setback stays short, and a
+ * shortcut only comes up where a real shortcut square could be.
+ */
+export function drawSurprise(random: () => number, where: { isLast: boolean; shortcutFits: boolean }): Square {
+	const pool = SURPRISES.filter((kind) => !(kind === 'back' && where.isLast) && !(kind === 'shortcut' && !where.shortcutFits))
+	const kind = pool[Math.floor(random() * pool.length)]
+	if (kind === 'forward' || kind === 'back') return { kind, steps: between(1, MAX_SETBACK, random) }
+	if (kind === 'shortcut') return { kind, steps: SHORTCUT_STEPS }
+	return { kind }
+}
+
 /** Picks up to `count` setback positions: none in the first squares and never two together */
 function placeSetbacks(inner: number, count: number, random: () => number): Set<number> {
 	const hotStart = inner - HOT_ZONE + 1
@@ -65,9 +88,8 @@ export function generateBoard(length: BoardLength, random: () => number): Square
 	const setbacks = placeSetbacks(inner, Math.round(inner * 0.12), random)
 	for (const i of setbacks) board[i] = { kind: 'back', steps: i >= hotStart ? MAX_SETBACK : between(1, MAX_SETBACK, random) }
 
-	// Shortcuts stay away from the goal so they never jump straight over the hot zone
 	const free = () => shuffle(board.map((_, i) => i).filter((i) => i > 0 && i < size - 1 && board[i].kind === 'neutral'), random)
-	const shortcutSpots = free().filter((i) => i < hotStart - SHORTCUT_STEPS)
+	const shortcutSpots = free().filter((i) => shortcutFits(i, size))
 	for (const i of shortcutSpots.slice(0, size >= 30 ? 2 : 1)) board[i] = { kind: 'shortcut', steps: SHORTCUT_STEPS }
 
 	const specials: SquareKind[] = [
@@ -82,6 +104,9 @@ export function generateBoard(length: BoardLength, random: () => number): Square
 		if (i === undefined) return
 		board[i] = kind === 'forward' ? { kind, steps: i >= hotStart ? 3 : between(1, 3, random) } : { kind }
 	})
+	// Surprises may hide a setback, so they keep out of the first squares like setbacks do
+	const surpriseSpots = free().filter((i) => i > SAFE_START)
+	for (const i of surpriseSpots.slice(0, Math.max(1, Math.round(inner * 0.06)))) board[i] = { kind: 'surprise' }
 	board[size - 1].venue = between(0, VENUES.length - 1, random)
 	return board
 }

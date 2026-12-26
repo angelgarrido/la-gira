@@ -1,11 +1,11 @@
 // La Gira's engine. Only the host screen runs it: it takes commands (from its own buttons or
 // from the pads), changes the state and announces every change with a snapshot that all
 // devices draw. It never touches the DOM or the network: everything comes in through `Deps`.
-import { BOARD_SIZES, generateBoard, venueOf } from './board'
+import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, venueOf } from './board'
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { gapLyrics, makeQuestion, recitalLines } from './quiz'
-import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Tone, type Track } from './types'
+import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
 export const MIN_PLAYERS = 2
@@ -22,6 +22,15 @@ export const DICE = { best: [3, 8], normal: [1, 6], worst: [1, 4] } as const
 export const CHOOSER_EVERY = 3
 export const STEAL_STEPS = 2
 export const BIS_PENALTY = 3
+/** How the log announces what a surprise square turned out to be */
+const SURPRISE_REVEAL: Record<Surprise, string> = {
+	forward: 'Era un empujón.',
+	back: 'Era un pinchazo.',
+	shortcut: 'Era un atajo.',
+	bis: 'Era un bis.',
+	swap: 'Era un cambio de camerino.',
+	steal: 'Era un robo.',
+}
 // Long enough for the dice to be seen and for one token to hop to its square before the next one starts
 const MOVE_PAUSE_MS = 2200
 const TEAM_MIN_PLAYERS = 4
@@ -531,16 +540,39 @@ export class Gira {
 
 	private movePlayer(player: Player, steps: number) {
 		const s = this.snap
-		const goal = s.board.length - 1
 		const wasLast = s.players.every((other) => other === player || other.pos > player.pos)
-		const advance = (n: number) => { player.pos = Math.max(0, Math.min(goal, player.pos + n)) }
-		const log = (text: string, tone: Tone = 'info') => s.move!.log.push({ text, tone })
+		// Tied for last counts too: a surprise never sets back anyone at the back of the tour
+		const atBack = s.players.every((other) => other === player || other.pos >= player.pos)
+		this.advance(player, steps)
+		this.log(`${player.name} saca un ${steps} y llega a la casilla ${player.pos}.`)
+		this.applySquare(player, s.board[player.pos], wasLast, atBack)
+		if (player.pos >= s.board.length - 1 && !this.finishers.includes(player.id)) this.finishers.push(player.id)
+	}
 
-		advance(steps)
-		log(`${player.name} saca un ${steps} y llega a la casilla ${player.pos}.`)
-		const square = s.board[player.pos]
+	/** Moves a player along the board, never before the start nor past the goal */
+	private advance(player: Player, steps: number) {
+		player.pos = Math.max(0, Math.min(this.snap.board.length - 1, player.pos + steps))
+	}
+
+	private log(text: string, tone: Tone = 'info') {
+		this.snap.move!.log.push({ text, tone })
+	}
+
+	private applySquare(player: Player, square: Square, wasLast: boolean, atBack: boolean) {
+		const advance = (n: number) => this.advance(player, n)
+		const log = (text: string, tone?: Tone) => this.log(text, tone)
 		const leader = this.leaderOtherThan(player)
 		switch (square.kind) {
+			case 'surprise': {
+				// Drawn only now, so the effect is never in a snapshot before it happens
+				const where = { isLast: atBack, shortcutFits: shortcutFits(player.pos, this.snap.board.length) }
+				const effect = drawSurprise(this.deps.random, where)
+				log(`¡Sorpresa! ${SURPRISE_REVEAL[effect.kind as Surprise]}`)
+				// Shortcuts, bis, swaps and steals show their own stamp; pushes and setbacks have none
+				if (effect.kind === 'forward' || effect.kind === 'back') this.fx('stamp', player.id, '¡Sorpresa!')
+				this.applySquare(player, effect, wasLast, atBack)
+				break
+			}
 			case 'forward':
 				advance(square.steps!)
 				log(`Empujón del público: +${square.steps}.`, 'good')
@@ -581,7 +613,6 @@ export class Gira {
 				if (wasLast) { advance(1); log('Ánimo para el último: +1.', 'good') }
 				break
 		}
-		if (player.pos >= goal && !this.finishers.includes(player.id)) this.finishers.push(player.id)
 	}
 
 	/** After the board has moved: someone at the goal plays the final encore, or a new round starts */

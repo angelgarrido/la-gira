@@ -56,9 +56,10 @@ export interface Player {
 	passUsed: boolean
 }
 
-export type SquareKind = 'start' | 'neutral' | 'forward' | 'back' | 'shortcut' | 'swap' | 'steal' | 'bis' | 'goal'
+export type SquareKind = 'start' | 'neutral' | 'forward' | 'back' | 'shortcut' | 'swap' | 'steal' | 'bis' | 'surprise' | 'goal'
 export interface Square {
 	kind: SquareKind
+	/** Never set on a surprise: its effect is drawn by the host when someone lands, so the board gives nothing away */
 	steps?: number
 	/** Goal square only: which famous venue this tour ends at (an index into `VENUES` in board.ts) */
 	venue?: number

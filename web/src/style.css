@@ -326,7 +326,8 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .stop-back { --k: var(--red); }
 .stop-shortcut, .stop-bis { --k: var(--amber); }
 .stop-swap, .stop-steal { --k: #c77dff; }
-.stop-forward, .stop-back, .stop-shortcut, .stop-bis, .stop-swap, .stop-steal { background: color-mix(in srgb, var(--k) 88%, #000); color: #0b0f18; }
+.stop-surprise { --k: #4cc9f0; }
+.stop-forward, .stop-back, .stop-shortcut, .stop-bis, .stop-swap, .stop-steal, .stop-surprise { background: color-mix(in srgb, var(--k) 88%, #000); color: #0b0f18; }
 .stop-start { background: var(--text); color: #0b0f18; }
 .stop-goal { width: 9cqw; background: linear-gradient(135deg, var(--amber), var(--hot)); color: #1a1204; box-shadow: 0 .5cqw 0 #070a12, 0 0 5cqw var(--amber); animation: stealPulse 1.4s ease-in-out infinite; }
 /* Spotlights over the stadium */

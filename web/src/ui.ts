@@ -61,12 +61,14 @@ const SQUARE_ICON: Record<Square['kind'], string> = {
 	steal: icon('<path d="M5 4h4.5v8a2.5 2.5 0 0 0 5 0V4H19v8a7 7 0 0 1-14 0z" fill="currentColor"/><path d="M5 4h4.5v3H5zM14.5 4H19v3h-4.5z" fill="#eef2f7"/>'),
 	// A microphone
 	bis: icon('<rect x="8.5" y="2.5" width="7" height="11" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+	// A question mark: what it hides is only drawn when someone lands on it
+	surprise: icon('<path d="M8.5 8.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3v1" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="19.2" r="1.6" fill="currentColor"/>'),
 	// The stadium: a stage under a truss, with two floodlights
 	goal: icon('<path d="M3 9.500h18" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M4.500 9.500V20M19.500 9.500V20" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/><path d="M2 20h20v2H2z" fill="currentColor"/><path d="M7 9.500l-1.500 6h4zM17 9.500l-1.500 6h4z" fill="currentColor" opacity=".45"/><path d="M12 11.300l1.250 2.500 2.750.400-2 1.950.470 2.750L12 17.600l-2.470 1.300.470-2.750-2-1.950 2.750-.400z" fill="currentColor"/><path d="M5.500 2.500l2.500 5M18.500 2.500l-2.500 5M12 2v5" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/>'),
 }
 const SQUARE_BADGE: Record<Square['kind'], (square: Square) => string> = {
 	start: () => 'Salida', goal: () => 'Estadio', neutral: () => '',
-	forward: (s) => `+${s.steps}`, back: (s) => `−${s.steps}`, shortcut: (s) => `+${s.steps}`, swap: () => 'Cambio', steal: () => 'Robo', bis: () => 'Bis',
+	forward: (s) => `+${s.steps}`, back: (s) => `−${s.steps}`, shortcut: (s) => `+${s.steps}`, swap: () => 'Cambio', steal: () => 'Robo', bis: () => 'Bis', surprise: () => '?',
 }
 const HOP_MS = 230
 /** A swap can send a token across the whole board: beyond this it glides instead of hopping */

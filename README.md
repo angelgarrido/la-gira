@@ -37,7 +37,7 @@ Todo se dice **en voz alta**. Nadie escribe: la respuesta se grita y el resto de
 
 ### Tablero
 
-Es una carretera con curvas que sube hasta el estadio. Las fichas saltan de casilla en casilla y cada tirada sale en grande sobre el tablero. Es distinto en cada partida (20, 30 o 40 casillas) y sigue unas normas para que sea justo: ningún retroceso de más de 3, ninguno en las primeras casillas ni dos seguidos, y siempre uno cerca del final.
+Es una carretera con curvas que sube hasta el estadio. Las fichas saltan de casilla en casilla y cada tirada sale en grande sobre el tablero. Es distinto en cada partida (20, 30 o 40 casillas) y sigue unas normas para que sea justo: ningún retroceso de más de 3, ninguno en las primeras casillas ni dos seguidos, y siempre uno cerca del final. Las sorpresas tampoco salen en las primeras casillas.
 
 | Casilla | Efecto |
 | --- | --- |
@@ -47,6 +47,7 @@ Es una carretera con curvas que sube hasta el estadio. Las fichas saltan de casi
 | Cambio | Cambia el sitio con el líder |
 | Robo | Quita 2 casillas al líder y se las queda |
 | Bis | Tira otra vez |
+| Sorpresa «?» | No se sabe qué es hasta que alguien cae en ella: puede ser cualquiera de las anteriores, y cambia cada vez. Nunca hace retroceder al último |
 
 ## Música
 
@@ -121,5 +122,4 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).
 - Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
-- Casillas sorpresa «?», que no se sabe qué son hasta caer en ellas (#5).
 - Guía de marca (ya hay logo en `assets/brand`; falta el documento, como el de Moviola) (#8).
