@@ -56,6 +56,22 @@ interface Performance {
 
 export const defaultOptions = (): GiraOptions => ({ category: 0, length: 'medium' })
 
+/** Bump whenever `SavedGira` changes shape, so an older save is dropped instead of misread */
+export const SAVE_FORMAT = 1
+/** What a reloaded host screen needs to carry on: the snapshot plus the engine's private state */
+export interface SavedGira {
+	format: number
+	snap: GiraSnapshot
+	pool: Track[]
+	deck: Track[]
+	known: Track[]
+	answer: Answer | null
+	plan: Performance[]
+	acted: [number, number][]
+	lastMini?: MiniId
+	fxId: number
+}
+
 export class Gira {
 	readonly snap: GiraSnapshot
 	private pool: Track[] = []
@@ -72,11 +88,56 @@ export class Gira {
 	private epoch = 0
 	private fxId = 0
 	private pendingFx: Fx[] = []
+	/** The state just before the tokens started moving: a save taken mid-move goes back to it */
+	private beforeMove: GiraSnapshot | null = null
 
-	constructor(private readonly deps: Deps, room: string) {
+	constructor(private readonly deps: Deps, room: string, saved?: SavedGira) {
+		if (saved) {
+			this.snap = saved.snap
+			this.load(saved)
+			return
+		}
 		this.snap = { game: 'gira', v: 0, room, clock: 0, phase: 'lobby', opts: defaultOptions(), players: [], board: [], round: 0 }
 		this.addPlayer()
 		this.addPlayer()
+	}
+
+	// ── Saving and restoring (a reload of the host screen) ──────────────────────
+
+	save(): SavedGira {
+		const s = this.snap
+		// Half-made moves can't be resumed token by token, so a save in the middle of them goes back
+		// to the rolled dice; it keeps the current version so pads don't drop it as old
+		const snap = structuredClone(s.phase === 'move' && !s.move?.done && this.beforeMove ? this.beforeMove : s)
+		snap.v = s.v
+		return structuredClone({
+			format: SAVE_FORMAT, snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer,
+			plan: this.plan, acted: [...this.acted], lastMini: this.lastMini, fxId: this.fxId,
+		})
+	}
+
+	/** A game from a save, or null when the data is not a save this version can read */
+	static restore(deps: Deps, data: unknown): Gira | null {
+		const saved = data as Partial<SavedGira> | null
+		if (!saved || typeof saved !== 'object' || saved.format !== SAVE_FORMAT || saved.snap?.game !== 'gira') return null
+		return new Gira(deps, saved.snap.room, saved as SavedGira)
+	}
+
+	private load(saved: SavedGira) {
+		this.pool = saved.pool
+		this.deck = saved.deck
+		this.known = saved.known
+		this.answer = saved.answer
+		this.plan = saved.plan
+		this.acted = new Map(saved.acted)
+		this.lastMini = saved.lastMini
+		this.fxId = saved.fxId
+		const s = this.snap
+		s.fx = undefined // they were already shown before the reload
+		// Whatever was waiting on a timer or a download before the reload starts again
+		if (s.phase === 'loading') s.phase = 'lobby'
+		if (s.act?.state === 'running') Object.assign(s.act, { state: 'ready', endsAt: undefined, strokes: [] })
+		if (s.phase === 'dice' && s.dice?.length && s.dice.every((roll) => roll.value !== undefined)) void this.move()
 	}
 
 	// ── Lobby ───────────────────────────────────────────────────────────────────
@@ -523,6 +584,7 @@ export class Gira {
 
 	private async move() {
 		const s = this.snap
+		this.beforeMove = structuredClone(s)
 		s.phase = 'move'
 		s.move = { log: [], done: false }
 		this.finishers = []
@@ -535,6 +597,7 @@ export class Gira {
 			this.emit()
 		}
 		s.move.done = true
+		this.beforeMove = null
 		this.emit()
 	}
 

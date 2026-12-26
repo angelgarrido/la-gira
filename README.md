@@ -69,6 +69,8 @@ npm run demo     # http://localhost:5173/?demo
 - `/` sin servidor desplegado: música real de Deezer, y los mandos también son otras pestañas del mismo navegador.
 - Con el servidor desplegado: salas de verdad con los móviles.
 
+Si la pantalla se cierra o se recarga a mitad de partida, al volver a abrirla ofrece «Continuar la partida» en la misma sala, y los mandos siguen dentro. Una actuación que estaba en marcha vuelve a empezar, y si los dados ya estaban tirados, las fichas se mueven otra vez desde donde estaban antes de tirarlos.
+
 ```bash
 npm test                # motor, tablero, preguntas y tokens
 npm run test:coverage   # lo mismo con el mínimo de cobertura (75 %)
@@ -115,7 +117,6 @@ Logo, colores, tipografía, iconos, personajes y tono de voz: [`docs/brand/brand
 Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/angelgarrido/projects/3).
 
 - Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales (#6).
-- Si la pantalla se recarga, la partida se pierde (#16).
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección (#15).
 - La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador (#7).
 - Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa (#14).
