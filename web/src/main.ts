@@ -117,11 +117,19 @@ async function host(session: Session, resume?: StoredGame) {
 		onChange: publish,
 	}
 	const restored = resume ? Gira.restore(deps, resume.game) : null
+	if (resume && !restored) {
+		clearGame()
+		return showMessage('No se ha podido recuperar la partida', 'La partida guardada está incompleta o es de otra versión del juego. Crea una nueva.', { label: 'Volver', href: withParams({}) })
+	}
 	const game = restored ?? new Gira(deps, session.room)
+	// After a resume the pads say hello within one hello period: until then keep the counts the save had,
+	// or the screen would take over everyone's controls for a few seconds
+	const keepPadsUntil = restored ? Date.now() + PAD_HELLO_MS + HEARTBEAT_MS : 0
 	if (!restored) game.setOptions(loadOptions())
 	if (DEMO) Object.assign(window, { gira: game }) // handy for poking around and for browser tests
 
 	const countPads = () => {
+		if (Date.now() < keepPadsUntil) return
 		const counts: Record<number, number> = {}
 		const now = Date.now()
 		for (const [id, pad] of pads) {
@@ -166,7 +174,7 @@ interface StoredGame {
 function loadGame(): StoredGame | null {
 	try {
 		const stored = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as StoredGame | null
-		if (!stored || stored.demo !== DEMO || Date.now() - stored.createdAt > SAVE_MAX_AGE_MS) return null
+		if (!stored || stored.demo !== DEMO || typeof stored.session?.room !== 'string' || Date.now() - stored.createdAt > SAVE_MAX_AGE_MS) return null
 		return stored
 	} catch {
 		return null
