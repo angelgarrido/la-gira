@@ -4,7 +4,7 @@
 import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, venueOf } from './board'
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
-import { gapLyrics, makeQuestion, recitalLines } from './quiz'
+import { TIMELINE_SONGS, gapLyrics, makeQuestion, pickTimeline, recitalLines } from './quiz'
 import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
@@ -36,6 +36,9 @@ const MOVE_PAUSE_MS = 2200
 const TEAM_MIN_PLAYERS = 4
 const MIN_TRACKS = 8
 const LYRICS_TRIES = 4
+/** Songs drawn at most while looking for four with different years */
+const TIMELINE_TRIES = 10
+const TIMELINE_LABELS = ['A', 'B', 'C', 'D']
 const MAX_STROKE_NUMBERS = 8000
 const PUZZLE_TILES = 16
 
@@ -239,8 +242,17 @@ export class Gira {
 		const cover = track.cover
 		let buzz: Omit<NonNullable<GiraSnapshot['buzz']>, 'step' | 'done' | 'msg' | 'value'> & { value?: number }
 		const lyric = id === 'letra' ? await this.lyricGap(track) : null
+		const timeline = id === 'linea' ? await this.timeline(track) : null
 
-		if (id === 'quiz') {
+		if (id === 'linea' && timeline) {
+			const label = (song: Track) => TIMELINE_LABELS[timeline.shown.indexOf(song)]
+			this.answer = {
+				text: timeline.ordered.map(label).join(' · '),
+				lines: timeline.ordered.map((song) => `${label(song)} · «${song.title}», ${song.artist} (${song.year})`),
+			}
+			const songs = timeline.shown.map((song) => ({ label: label(song), title: song.title, artist: song.artist, cover: song.cover }))
+			buzz = { prompt: 'De la más antigua a la más nueva', stimulus: { kind: 'timeline', songs }, steps: 1 }
+		} else if (id === 'quiz') {
 			const question = makeQuestion(track, this.known, this.deps.random)
 			this.answer = { text: question.answer, cover }
 			buzz = { prompt: 'Quiz relámpago', stimulus: { kind: 'question', text: question.text }, steps: 1 }
@@ -271,6 +283,17 @@ export class Gira {
 		s.phase = 'buzz'
 		s.act = undefined
 		s.buzz = { ...buzz, step: 0, value, done: false, msg: '', bis, answering: bis }
+	}
+
+	/** Four songs from different years, starting with `first` and drawing more as needed */
+	private async timeline(first: Track) {
+		const drawn = [first]
+		for (let attempt = 0; attempt < TIMELINE_TRIES; attempt++) {
+			const timeline = drawn.length >= TIMELINE_SONGS ? pickTimeline(drawn, this.deps.random) : null
+			if (timeline) return timeline
+			drawn.push(await this.drawTrack())
+		}
+		return null
 	}
 
 	/** A lyric with gaps from this track or, failing that, from one of the next few */
