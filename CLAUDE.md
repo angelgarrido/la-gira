@@ -48,7 +48,7 @@ It is the second game after Moviola (<https://github.com/angelgarrido/moviola>, 
 
 ## Code shared with Moviola
 
-There is no shared package yet. Code that La Gira reuses from Moviola (realtime channel, room tokens, topics, characters, expressions, QR) is **copied** into this repo. Copy it as-is where possible so the two stay easy to compare, and note the source file in a comment at the top (`// Copied from moviola web/src/realtime.ts`). Extracting a shared package is a later decision, once the PoC works.
+There is no shared package yet. Code that La Gira reuses from Moviola (realtime channel, room tokens, topics, characters, expressions, QR) is **copied** into this repo. Keep the code as it is where possible so the two stay easy to compare, but translate Moviola's Spanish comments and test names into English. Note the source file in a comment at the top (`// Copied from moviola web/src/realtime.ts`). Extracting a shared package is a later decision, once the PoC works.
 
 ## Music sources
 

@@ -1,5 +1,5 @@
 // Copied from moviola functions/src/authorizer.ts
-// Autorizador de IoT Core: el navegador se conecta con su token de sala como contraseña MQTT.
+// IoT Core authorizer: the browser connects with its room token as the MQTT password.
 import { Resource } from 'sst'
 import { realtime } from 'sst/aws/realtime'
 import { verifyToken } from './token.js'

@@ -1,6 +1,6 @@
 // Copied from moviola functions/src/topics.ts
-// Temas MQTT de una sala y qué puede hacer cada papel. La pantalla es la única que
-// publica el estado; los mandos solo envían órdenes; el espectador solo escucha.
+// A room's MQTT topics and what each role may do. Only the screen publishes the state;
+// controllers only send commands; viewers only listen.
 import type { Role } from './token.js'
 
 export const stateTopic = (prefix: string, room: string) => `${prefix}/${room}/state`
