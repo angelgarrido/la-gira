@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_TRACKS, demoMusic } from '../demo'
 import { ACT_MS, ACT_POINTS, AUDIO_SECONDS, BIS_PENALTY, BUZZ_ITEMS, CHOOSER_EVERY, DICE, Gira, MAX_PLAYERS, STEAL_STEPS, STEP_VALUES, WRONG_BUZZ } from '../engine'
-import { venueOf } from '../board'
+import { MAX_SETBACK, venueOf } from '../board'
 import { type GiraSnapshot, type MiniId, type MusicSource, SCREEN, type Square } from '../types'
 import { manualClock, seeded } from './helpers'
 
@@ -431,8 +431,8 @@ describe('board squares', () => {
 	const plain = (size: number): Square[] => Array.from({ length: size }, (_, i) => ({ kind: i === 0 ? 'start' : i === size - 1 ? 'goal' : 'neutral' }) as Square)
 
 	/** Moves player 0 by `steps` on a custom board, with the other players placed by hand */
-	async function land(square: Square, steps: number, positions: number[], size = 30) {
-		const { game, clock, s } = await newGame(positions.length)
+	async function land(square: Square, steps: number, positions: number[], size = 30, seed = 11) {
+		const { game, clock, s } = await newGame(positions.length, demoMusic, seed)
 		s.board = plain(size)
 		const target = positions[0] + steps
 		if (target < size - 1) s.board[target] = square
@@ -468,6 +468,22 @@ describe('board squares', () => {
 		const { pos } = await land({ kind: 'bis' }, 5, [5, 12])
 		expect(pos[0]).toBeGreaterThanOrEqual(10 + DICE.normal[0])
 		expect(pos[0]).toBeLessThanOrEqual(10 + DICE.normal[1])
+	})
+
+	it('a surprise reveals its effect on landing and the square stays a surprise', async () => {
+		const { s, log } = await land({ kind: 'surprise' }, 5, [5, 12, 12])
+		expect(log[1]).toMatch(/^¡Sorpresa!/)
+		expect(log.length).toBeGreaterThanOrEqual(3)
+		expect(s.board[10]).toEqual({ kind: 'surprise' })
+	})
+
+	it('a surprise sets back by at most the max setback, and never the player in last place', async () => {
+		for (let seed = 1; seed <= 30; seed++) {
+			const ahead = await land({ kind: 'surprise' }, 5, [12, 5, 5], 30, seed)
+			expect(ahead.pos[0]).toBeGreaterThanOrEqual(17 - MAX_SETBACK)
+			const last = await land({ kind: 'surprise' }, 5, [2, 12, 12], 30, seed)
+			expect(last.pos[0]).toBeGreaterThanOrEqual(7)
+		}
 	})
 
 	it('nobody moves past the goal', async () => {

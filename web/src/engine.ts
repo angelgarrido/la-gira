@@ -1,11 +1,11 @@
 // La Gira's engine. Only the host screen runs it: it takes commands (from its own buttons or
 // from the pads), changes the state and announces every change with a snapshot that all
 // devices draw. It never touches the DOM or the network: everything comes in through `Deps`.
-import { BOARD_SIZES, generateBoard, venueOf } from './board'
+import { BOARD_SIZES, drawSurprise, generateBoard, venueOf } from './board'
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { gapLyrics, makeQuestion, recitalLines } from './quiz'
-import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Tone, type Track } from './types'
+import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
 export const MIN_PLAYERS = 2
@@ -22,6 +22,15 @@ export const DICE = { best: [3, 8], normal: [1, 6], worst: [1, 4] } as const
 export const CHOOSER_EVERY = 3
 export const STEAL_STEPS = 2
 export const BIS_PENALTY = 3
+/** How the log announces what a surprise square turned out to be */
+const SURPRISE_REVEAL: Partial<Record<Square['kind'], string>> = {
+	forward: 'Era un empujón.',
+	back: 'Era un pinchazo.',
+	shortcut: 'Era un atajo.',
+	bis: 'Era un bis.',
+	swap: 'Era un cambio de camerino.',
+	steal: 'Era un robo.',
+}
 // Long enough for the dice to be seen and for one token to hop to its square before the next one starts
 const MOVE_PAUSE_MS = 2200
 const TEAM_MIN_PLAYERS = 4
@@ -538,9 +547,25 @@ export class Gira {
 
 		advance(steps)
 		log(`${player.name} saca un ${steps} y llega a la casilla ${player.pos}.`)
-		const square = s.board[player.pos]
+		this.applySquare(player, s.board[player.pos], wasLast)
+		if (player.pos >= goal && !this.finishers.includes(player.id)) this.finishers.push(player.id)
+	}
+
+	private applySquare(player: Player, square: Square, wasLast: boolean) {
+		const s = this.snap
+		const goal = s.board.length - 1
+		const advance = (n: number) => { player.pos = Math.max(0, Math.min(goal, player.pos + n)) }
+		const log = (text: string, tone: Tone = 'info') => s.move!.log.push({ text, tone })
 		const leader = this.leaderOtherThan(player)
 		switch (square.kind) {
+			case 'surprise': {
+				// Drawn only now, so the effect is never in a snapshot before it happens
+				const effect = drawSurprise(this.deps.random, wasLast)
+				log(`¡Sorpresa! ${SURPRISE_REVEAL[effect.kind]}`)
+				this.fx('stamp', player.id, '¡Sorpresa!')
+				this.applySquare(player, effect, wasLast)
+				break
+			}
 			case 'forward':
 				advance(square.steps!)
 				log(`Empujón del público: +${square.steps}.`, 'good')
@@ -581,7 +606,6 @@ export class Gira {
 				if (wasLast) { advance(1); log('Ánimo para el último: +1.', 'good') }
 				break
 		}
-		if (player.pos >= goal && !this.finishers.includes(player.id)) this.finishers.push(player.id)
 	}
 
 	/** After the board has moved: someone at the goal plays the final encore, or a new round starts */

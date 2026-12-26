@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_SIZES, MAX_SETBACK, VENUES, generateBoard, venueOf } from '../board'
+import { BOARD_SIZES, MAX_SETBACK, SURPRISES, VENUES, drawSurprise, generateBoard, venueOf } from '../board'
 import type { BoardLength } from '../types'
 import { seeded } from './helpers'
 
@@ -37,8 +37,19 @@ describe('board generation', () => {
 	it('always offers every kind of special square, and mostly plain ones', () => {
 		for (const seed of SEEDS) {
 			const kinds = generateBoard('medium', seeded(seed)).map((square) => square.kind)
-			for (const kind of ['forward', 'back', 'shortcut', 'swap', 'steal', 'bis'] as const) expect(kinds).toContain(kind)
+			for (const kind of ['forward', 'back', 'shortcut', 'swap', 'steal', 'bis', 'surprise'] as const) expect(kinds).toContain(kind)
 			expect(kinds.filter((kind) => kind === 'neutral').length).toBeGreaterThan(kinds.length * 0.35)
+		}
+	})
+
+	it.each(LENGTHS)('a %s board has surprise squares, none right after the start, and they hide their effect', (length) => {
+		for (const seed of SEEDS) {
+			const board = generateBoard(length, seeded(seed))
+			const surprises = board.map((square, i) => (square.kind === 'surprise' ? i : -1)).filter((i) => i >= 0)
+			expect(surprises.length).toBeGreaterThanOrEqual(1)
+			expect(surprises.every((i) => i > 3)).toBe(true)
+			// The effect is drawn on landing, so the public board holds nothing about it
+			expect(surprises.every((i) => board[i].steps === undefined)).toBe(true)
 		}
 	})
 
@@ -75,5 +86,29 @@ describe('the final venue', () => {
 			expect(venue.name.length).toBeLessThanOrEqual(18)
 			expect(venue.phrase).toContain(venue.name.split(' ')[0])
 		}
+	})
+})
+
+describe('surprise draw', () => {
+	/** A random source that returns the given values in turn */
+	const sequence = (...values: number[]) => () => values.shift() ?? 0
+
+	it('can reveal every kind of special square, and nothing plain', () => {
+		const kinds = new Set(Array.from({ length: SURPRISES.length }, (_, k) => drawSurprise(sequence((k + 0.5) / SURPRISES.length, 0), false).kind))
+		expect([...kinds].sort()).toEqual(['back', 'bis', 'forward', 'shortcut', 'steal', 'swap'])
+	})
+
+	it.each([0, 0.5, 0.999])('gives pushes and setbacks between 1 and the max setback (random %s)', (value) => {
+		for (let k = 0; k < SURPRISES.length; k++) {
+			const square = drawSurprise(sequence((k + 0.5) / SURPRISES.length, value), false)
+			if (square.kind === 'forward' || square.kind === 'back') {
+				expect(square.steps).toBeGreaterThanOrEqual(1)
+				expect(square.steps).toBeLessThanOrEqual(MAX_SETBACK)
+			}
+		}
+	})
+
+	it('never sets back the player in last place', () => {
+		for (let k = 0; k < 100; k++) expect(drawSurprise(sequence(k / 100, 0.5), true).kind).not.toBe('back')
 	})
 })
