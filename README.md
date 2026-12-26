@@ -105,6 +105,10 @@ El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La
 | `functions/src` | Salas, tokens y permisos del canal en tiempo real |
 | `assets/brand` | El logo (lo genera `scripts/logo.py`) |
 
+## Marca
+
+Logo, colores, tipografía, iconos, personajes y tono de voz: [`docs/brand/brand-book.md`](docs/brand/brand-book.md). Los originales del logo están en `assets/brand/` y los genera `scripts/logo.py`.
+
 ## Pendiente
 
 - Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales.
@@ -116,4 +120,3 @@ El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta».
 - Más minijuegos: línea de tiempo, dos verdades y una mentira, duelos y karaoke.
 - Casillas sorpresa «?», que no se sabe qué son hasta caer en ellas.
-- Guía de marca (ya hay logo en `assets/brand`; falta el documento, como el de Moviola).
