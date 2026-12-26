@@ -120,6 +120,6 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador (#7).
 - Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa (#14).
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
-- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).
+- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
 - Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
 - Guía de marca (ya hay logo en `assets/brand`; falta el documento, como el de Moviola) (#8).
