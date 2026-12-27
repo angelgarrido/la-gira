@@ -22,6 +22,8 @@ The same pipeline must later serve Moviola (films instead of songs), so nothing 
 | 8 | Prompts are plain files in the repo, versioned. | 2026-12-27 |
 | 9 | Async work follows the pattern used in the owner's other project (TODAY): SQS queues with Lambda workers and dead-letter queues, an LLM task registry, no Step Functions. | 2026-12-27 |
 | 10 | The admin page gets a questions screen: search, create, edit, hide, reclassify and delete, behind the same admin secret as the rooms screen (`SecretAdminKey`). | 2026-12-27 |
+| 12 | Keep the budget casual: at most 100 entities a day, and each game queues at most 5 songs, 2 records and 2 artists. | 2026-12-27 |
+| 13 | When the search keeps finding sites that are not on the list, the admin can see them and add more sources. | 2026-12-27 |
 | 11 | Enough questions: 5 per song, 10 per record, 20 per artist. An entity where nothing new was found is marked so it is not searched again and again. | 2026-12-27 |
 
 ## How it fits the game
@@ -86,10 +88,21 @@ POST /bank/questions ──► BankCollect queue ──► Collect worker
 | Trigger | What it queues |
 | --- | --- |
 | **Game start** | Songs of the pool (and their records and artists) that are below their target and not marked as exhausted. Processed within minutes, ready for the next game. |
-| **Every night** (`sst.aws.Cron`, 04:00 Madrid) | First the entities played most in the last days that are still below target; then the songs of every category's chart (iTunes RSS) not yet in the bank, so popular songs are ready before anyone plays them; then gossip refresh for the most played artists (new articles only, see "Inventory of sources"). |
+| **Every night** (`sst.aws.Cron`, 04:00 Madrid) | With what is left of the day's cap, in this order: the entities played most in the last 7 days that are still below target; then the top songs of each category's chart (iTunes RSS) not yet in the bank, so popular songs are ready before anyone plays them; then a gossip refresh for the most played artists (new articles only, see "Inventory of sources"). |
 | **Admin** | «Buscar ahora» on an entity, which ignores the exhausted mark. |
 
 All three go through the same queues and count against the same daily cap; the nightly run uses what the day left over.
+
+**Budget rules** (settings on the admin page, kept small on purpose):
+
+| Rule | Value |
+| --- | --- |
+| Entities processed per day, all triggers together | **100** |
+| Queued by one game | at most **5 songs, 2 records, 2 artists**, the ones from the pool with the fewest questions first |
+| Pages read per entity and run | at most 10 |
+| Kill switch | stops every trigger at once |
+
+An entity counts once per run, whatever it finds. When the day's cap is used up, the rest waits for the next day; the game never notices.
 
 **Targets:** an entity stops being queued when it has enough active questions: **5 for a song, 10 for a record, 20 for an artist** (settings on the admin page).
 
@@ -126,6 +139,17 @@ enum QuestionKind {
 ```
 
 `Open` and `Choice` share the same item: a question always stores its answer and three wrong options, so a minigame can show it either way. The timeline («línea de tiempo») already covers ordering.
+
+### Difficulty
+
+```ts
+enum Difficulty { Easy = 'easy', Medium = 'medium', Hard = 'hard' }
+```
+
+- **Estimated** by the write step for each question (would most people at a party know it?).
+- **Measured** in play: the host already knows, after the group judges or the phones answer, whether someone got it right. It sends `asked` and `correct` with the votes. Once a question has been asked 5 times, its measured rate replaces the estimate: over 60 % right is easy, under 25 % is hard.
+- **Used** to keep a game balanced: a game aims for about half easy, a third medium and the rest hard, and never three hard questions in a row. A `Choice` question counts one level easier than the same question shown `Open`.
+- It does **not** change who gets which question; the help for the player in last place stays on the board (the 1–4 die and the plain-square bonus), not in the questions.
 
 ### Why queues, and why no workflow engine
 
@@ -180,7 +204,7 @@ The game, not the API, chooses; the host holds the questions it got at game star
 1. **Which minigames use the bank:** «quiz» and «duelo» use `Open` or `Choice` questions; «dos verdades y una mentira» (#10) uses `Truths`; `Number` and `TrueFalse` get their own quick rounds later. «letra» uses the stored lyric passages.
 2. **Which question:** the minigame draws a track from the pool as it does today, then looks at the bank questions about that song, its record and its artist, in the kinds it can use. It draws one at random, weighted by score. If there is none, it uses the `quiz.ts` question for that track, as today.
 3. **No repeats:** a question is asked at most once per game. The host also remembers the ids of the last 300 questions shown on that device (`localStorage`) and skips them while there are others, so the same group does not get the same questions next weekend.
-4. **Balance:** at most two questions in a row about the same artist.
+4. **Balance:** at most two questions in a row about the same artist, and the difficulty mix in "Difficulty".
 5. **What the snapshot carries:** the question text when it is asked; the answer, the source line and the link at the reveal.
 
 ## Votes
@@ -237,7 +261,7 @@ All in the existing `Data` table (pk/sk), next to the rooms:
 | Template votes | `template#<name>` | `votes` |
 | Settings (kill switch, cap, weights) | `bank` | `settings` |
 
-A question item holds: `kind`, `lang`, `text`, `answer`, `options`, `about`, `related`, `facts` (fact ids), `sources` (URLs and sites), `topic`, `refersTo`, `expiresAt`, `status` (`Active`, `Hidden`, `Deleted`), `model`, `prompt`, `createdBy` (`pipeline` or `admin`), `createdAt`, `editedAt`, `shown`, `likes`, `dislikes`, `wrong`.
+A question item holds: `kind`, `lang`, `text`, `answer`, `options`, `about`, `related`, `facts` (fact ids), `sources` (URLs and sites), `topic`, `refersTo`, `expiresAt`, `status` (`Active`, `Hidden`, `Deleted`), `model`, `prompt`, `difficulty` (estimated), `createdBy` (`pipeline` or `admin`), `createdAt`, `editedAt`, `shown`, `asked`, `correct`, `likes`, `dislikes`, `wrong`.
 
 One read per entity (`pk = entity#<id>`) brings its questions, facts and passages together, which is what the game start needs. The admin search starts as a filtered scan: at a few thousand questions it costs nothing. A secondary index (by status and date) comes when the bank is large enough to need it.
 
@@ -252,7 +276,7 @@ On the hidden admin page (#29), behind the same admin secret (`SecretAdminKey`),
 - **Reclassify:** kind, topic, language, or the entity it is linked to.
 - **Entities:** rename, merge duplicates, clear the exhausted mark, «Buscar ahora».
 - **Delete.** The question is marked `Deleted` and its text cleared, rather than removed, so the pipeline does not write it again from the same fact.
-- **Sources:** list, and remove a site from future runs.
+- **Sources:** pages read, the allowed sites, «Sitios sugeridos», «Comprobar», «Añadir / Descartar», «Buscar fuentes» (see "Sites").
 - **Pipeline:** queued and failed runs (dead-letter queue), the kill switch, the daily cap, topic weights, targets per entity kind.
 - **Lyric passages:** list and delete.
 
@@ -308,7 +332,14 @@ The search only returns pages from the allowed list, and the read step fetches o
 
 **Could not check** (the site refused the request): lecturas.com, semana.es, cuore.es, discogs.com, elperiodico.com. They stay off the list until checked from the worker.
 
-The list lives in code (one array) and on the admin page a site can be taken off. Robots.txt changes, so the worker reads it again at least once a week.
+The list lives in the settings item (it starts with the list above) so the admin can add or take off a site without a deploy. Robots.txt changes, so the worker reads it again at least once a week.
+
+**Finding more sources.** The normal search only looks at allowed sites, so it can't show what it is missing. So one search in ten runs **without** the site filter, and for that one the worker keeps only the result domains, never reads the pages. It counts, per domain, how many times it came up and for which entities. On the admin page:
+
+- **Sitios sugeridos:** domains that keep coming up and are not on the list, most frequent first, with an example URL.
+- **Comprobar:** checks the domain's `robots.txt` for the AI agents and shows the result.
+- **Añadir / Descartar:** adding puts it on the list from the next run; discarding hides it from the suggestions. Sites already left out for their robots.txt are shown as blocked, so it is clear why.
+- **Buscar fuentes** for one entity: runs a search without the filter now and shows the domains found, without reading anything.
 
 ## Open questions for the owner
 
@@ -317,4 +348,4 @@ The list lives in code (one array) and on the admin page a site can be taken off
 3. ~~How many questions before an entity stops being queued?~~ 5 per song, 10 per record, 20 per artist, plus the exhausted mark.
 4. ~~Lyric passages~~ Accepted.
 5. Is the first list of sites good, and are there sites you read that are missing?
-6. Is 04:00 a good time for the nightly run, and what daily cap (entities per day) to start with? Reading pages dominates the cost: if an entity reads about 10 pages of about 5,000 tokens, that is about $0.20 per entity in input alone at the Opus price, so 50 entities a day would be about $10 a day. I'd start at 50 and set it from the 50-song run.
+6. ~~Nightly run and daily cap~~ 04:00, 100 entities a day, 5 songs + 2 records + 2 artists per game. Reading pages dominates the cost: about 10 pages of about 5,000 tokens is about $0.20 per entity in input alone at the Opus price, so a full day of 100 would be about $20. That is an estimate; the 50-song run gives the real figure, and the cap can go down from the admin page.
