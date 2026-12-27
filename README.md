@@ -54,7 +54,7 @@ Es una carretera con curvas que sube hasta el estadio. Las fichas saltan de casi
 ## Música
 
 - **La fuente se elige al crear la partida: Deezer o iTunes.** Las dos dan fragmentos de 30 segundos y portadas, y el navegador las llama directamente, sin clave.
-  - **Deezer** (JSONP): listas editoriales, también por décadas. Las direcciones de los fragmentos caducan a los pocos minutos, así que se piden justo antes de usarlas.
+  - **Deezer** (JSONP): primero música española (clásicos, los 80, los 90, los 2000, pop y rock 2000-2010), luego «Lo que suena ahora en España» (la lista de éxitos de hoy, de cualquier país) y listas internacionales por décadas. Las españolas son listas públicas hechas por usuarios de Deezer, porque sus editores no tienen listas españolas por décadas: si una desaparece, la partida avisa de que Deezer no la ha devuelto. Las direcciones de los fragmentos caducan a los pocos minutos, así que se piden justo antes de usarlas.
   - **iTunes** (listas «top canciones» de España por género): no tiene listas por décadas. Sus fragmentos no caducan.
 - Al desvelar la respuesta sale un botón para comprar o escuchar la canción entera (Apple Music o Deezer). Con iTunes se indica «Fragmento cortesía de iTunes», como piden sus condiciones.
 - **LRCLIB** da las letras. Si una canción no tiene letra, la prueba cambia a otra.
@@ -86,11 +86,11 @@ npm run build
 
 ## Desplegar
 
-Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `.secrets.template`).
+Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `secrets.template`).
 
 ```bash
 npm run sso                          # inicio de sesión de AWS
-cp .secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
+cp secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
 npm run deploy:dev                   # carga .secrets.dev y despliega el stage dev
 ```
 
@@ -136,6 +136,7 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - La música real se ha comprobado contra Deezer, iTunes y LRCLIB, pero no una partida entera con ella en un navegador (#7).
 - **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
+- Un mando puede hacerse pasar por otro jugador de su sala (pulsar o tirar el dado por él): la pantalla no sabe qué móvil es de quién, solo lo que cada uno dice. Lo que nunca puede es hacer de pantalla (juzgar su propia respuesta o pasar de ronda).
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
 - Tablero y dados en 3D con three.js (#41): de momento solo existe la prueba `/?tv3d`; la partida sigue con el tablero de siempre.
 - Más minijuegos: dos verdades y una mentira (#10) y karaoke con Spotify (#13).

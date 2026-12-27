@@ -6,7 +6,7 @@ import { venueOf } from './board'
 import { type Gira, MAX_PLAYERS, MIN_PLAYERS } from './engine'
 import { MOTION, confetti, replay } from './fx'
 import { type Point, roadPath, routePoints, stopsPerRow, townSigns } from './route'
-import { MINIS } from './minis'
+import { MINIS, PLAY_MODE_LABELS, playMode } from './minis'
 import type { ChannelStatus } from './realtime'
 import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, MusicProvider, BoardLength, type Player, type Role, SCREEN, type Square } from './types'
 
@@ -154,6 +154,13 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		return { kicker: '', text: '' }
 	}
 
+	/** Who competes with whom in the minigame being played; the encore is not a minigame */
+	function modeBadge(s: GiraSnapshot) {
+		if (!s.mini?.id || s.buzz?.bis !== undefined) return ''
+		const mode = playMode(s.mini.id, s.players.length)
+		return `<span class="mode mode-${mode}">${esc(PLAY_MODE_LABELS[mode])}</span>`
+	}
+
 	function renderMarquee(s: GiraSnapshot) {
 		const inGame = s.phase !== 'lobby' && s.phase !== 'end'
 		const head = inGame ? headline(s) : { kicker: '' }
@@ -161,7 +168,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const who = head.who ? `<span class="who" style="--c:${head.who.color}"><span class="ava">${chr(head.who, moodOf(head.who, s))}</span>${esc(head.who.name)}</span>` : head.text ? `<span class="who plain">${esc(head.text)}</span>` : ''
 		setHtml('marquee', `
 			<div class="brand">La Gira</div>
-			<div class="turn"><span class="kicker">${esc(head.kicker)}</span>${who}</div>
+			<div class="turn"><span class="kicker">${esc(head.kicker)}</span>${who}${inGame ? modeBadge(s) : ''}</div>
 			<div class="meta">
 				${me ? `<span class="me" style="--c:${me.color}">${esc(me.name)}</span>` : ''}
 				<span>Sala <b>${esc(s.room)}</b></span>
@@ -360,7 +367,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			return `<p class="prompt">Va último y elige prueba</p><div class="actor"><div class="big-chr">${chr(chooser, 'thinking')}</div><p class="question">${esc(chooser.name)}</p></div>`
 		}
 		const info = MINIS[mini.id]
-		return `<p class="prompt">Ronda ${s.round}</p><div class="wheel"><div class="vinyl spin"><i></i></div><p class="question pop">${esc(info.name)}</p><p class="how">${esc(info.how)}</p></div>`
+		return `<p class="prompt">Ronda ${s.round}</p><div class="wheel"><div class="vinyl spin"><i></i></div><p class="question pop">${esc(info.name)}</p>${modeBadge(s)}<p class="how">${esc(info.how)}</p></div>`
 	}
 
 	function renderStage(s: GiraSnapshot) {
@@ -408,7 +415,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			if (!mine(chooser)) return `<p class="status">Elige ${named(chooser)}${chooser.pads && ctx.role !== 'pad' ? ' desde su mando' : ''}.</p>`
 			return `<p>¿A qué jugamos?</p>${mini.options!.map((id) => button('pick', esc(MINIS[id].name), chooser.id, 'ghost wide', `data-id="${id}"`)).join('')}`
 		}
-		return canAct ? button('go', '¡A jugar!', sender(), 'primary wide big') : '<p class="status">Empieza la prueba…</p>'
+		return `<p class="pad-mini">${esc(MINIS[mini.id].name)} ${modeBadge(s)}</p>${canAct ? button('go', '¡A jugar!', sender(), 'primary wide big') : '<p class="status">Empieza la prueba…</p>'}`
 	}
 
 	function buzzControls(s: GiraSnapshot) {

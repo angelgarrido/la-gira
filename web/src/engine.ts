@@ -2,7 +2,7 @@
 // from the pads), changes the state and announces every change with a snapshot that all
 // devices draw. It never touches the DOM or the network: everything comes in through `Deps`.
 import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, venueOf } from './board'
-import { MINIS, MINI_IDS } from './minis'
+import { MINIS, MINI_IDS, playsInTeams } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { TIMELINE_SONGS, gapLyrics, makeQuestion, pickTimeline, recitalLines } from './quiz'
 import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, MusicProvider, BoardLength, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
@@ -33,7 +33,6 @@ const SURPRISE_REVEAL: Record<Surprise, string> = {
 }
 // Long enough for the dice to be seen and for one token to hop to its square before the next one starts
 const MOVE_PAUSE_MS = 2200
-const TEAM_MIN_PLAYERS = 4
 const MIN_TRACKS = 8
 const LYRICS_TRIES = 4
 /** Songs drawn at most while looking for four with different years */
@@ -261,7 +260,8 @@ export class Gira {
 	/** A command from a player's pad or from the host screen (`SCREEN` when it belongs to nobody) */
 	async command(playerId: number, cmd: GiraCommand): Promise<void> {
 		const s = this.snap
-		if (playerId !== SCREEN && !s.players[playerId]) return
+		// The id comes from a phone: `players['constructor']` or `players['0']` would find something, so only integers count
+		if (playerId !== SCREEN && (!Number.isInteger(playerId) || !s.players[playerId])) return
 		if (s.phase === 'wheel') return this.onWheel(playerId, cmd)
 		if (s.phase === 'buzz') return this.onBuzz(playerId, cmd)
 		if (s.phase === 'act') return this.onAct(playerId, cmd)
@@ -493,7 +493,7 @@ export class Gira {
 		// could leave only players who already acted to choose from
 		const first = this.pickActor(ids)
 		const second = this.pickActor(ids.filter((p) => p !== first))
-		if (id !== 'dibuja' && ids.length >= TEAM_MIN_PLAYERS) {
+		if (playsInTeams(id, ids.length)) {
 			const rest = ids.filter((p) => p !== first && p !== second)
 			const half = Math.ceil(ids.length / 2) - 1
 			const teams = [[first, ...rest.slice(0, half)], [second, ...rest.slice(half)]]
