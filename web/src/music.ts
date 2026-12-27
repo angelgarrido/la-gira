@@ -4,14 +4,25 @@
 // LRCLIB through fetch.
 import { MusicProvider, type MusicSource, type Track } from './types'
 
-/** Deezer editorial playlists, checked on 2026-12-26. `playlist` is the Deezer playlist id. */
+/**
+ * Deezer playlists, checked on 2026-12-27; `playlist` is the Deezer playlist id. Spanish music comes
+ * first because that is what the owner's groups play. Deezer's editors have no Spanish lists by decade,
+ * so those are public playlists made by users: one can disappear, and then Deezer says it has no such
+ * list. «Lo que suena ahora en España» is the Top Spain chart, so it is whatever is popular there today,
+ * from anywhere.
+ */
 export const GIRA_CATEGORIES = [
-	{ name: 'Top España', playlist: 1116190041 },
-	{ name: 'Éxitos de los 80', playlist: 867825522 },
-	{ name: 'Éxitos de los 90', playlist: 878989033 },
-	{ name: 'Éxitos de los 2000', playlist: 248297032 },
-	{ name: 'Éxitos de los 2010', playlist: 14917741483 },
-	{ name: 'Rock esencial', playlist: 1306931615 },
+	{ name: 'Clásicos españoles', playlist: 16020908183 },
+	{ name: 'España: los 80', playlist: 15907967123 },
+	{ name: 'España: los 90', playlist: 15915687863 },
+	{ name: 'España: los 2000', playlist: 15793967841 },
+	{ name: 'Pop y rock español 2000-2010', playlist: 13616344481 },
+	{ name: 'Lo que suena ahora en España', playlist: 1116190041 },
+	{ name: 'Internacional: los 80', playlist: 867825522 },
+	{ name: 'Internacional: los 90', playlist: 878989033 },
+	{ name: 'Internacional: los 2000', playlist: 248297032 },
+	{ name: 'Internacional: los 2010', playlist: 14917741483 },
+	{ name: 'Rock internacional', playlist: 1306931615 },
 	{ name: 'Reguetón', playlist: 1273315391 },
 	{ name: 'Clásicos del cine', playlist: 754776991 },
 	{ name: 'Disney', playlist: 1962379246 },
@@ -23,7 +34,7 @@ export const GIRA_CATEGORIES = [
  * checked on 2026-12-27. iTunes has no editorial playlists like Deezer's, so there are no decades.
  */
 export const ITUNES_CATEGORIES = [
-	{ name: 'Top España', genre: 0 },
+	{ name: 'Lo que suena ahora en España', genre: 0 },
 	{ name: 'Pop', genre: 14 },
 	{ name: 'Rock', genre: 21 },
 	{ name: 'Latino', genre: 12 },

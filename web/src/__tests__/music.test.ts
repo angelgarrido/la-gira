@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ITUNES_CATEGORIES, fromItunesEntry, safeLink } from '../music'
+import { GIRA_CATEGORIES, ITUNES_CATEGORIES, fromItunesEntry, safeLink } from '../music'
 import { MusicProvider } from '../types'
 
 /** One entry of an iTunes «top songs» feed, trimmed to the fields La Gira reads */
@@ -38,6 +38,17 @@ describe('iTunes feed entries', () => {
 
 	it('every iTunes category has a name', () => {
 		for (const category of ITUNES_CATEGORIES) expect(category.name.length).toBeGreaterThan(0)
+	})
+})
+
+describe('Deezer categories', () => {
+	it('each has its own name and its own playlist', () => {
+		expect(new Set(GIRA_CATEGORIES.map((category) => category.name)).size).toBe(GIRA_CATEGORIES.length)
+		expect(new Set(GIRA_CATEGORIES.map((category) => category.playlist)).size).toBe(GIRA_CATEGORIES.length)
+	})
+
+	it('a new game starts with Spanish music, not the chart of what is popular today', () => {
+		expect(GIRA_CATEGORIES[0].name).toBe('Clásicos españoles')
 	})
 })
 
