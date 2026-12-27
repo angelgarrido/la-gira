@@ -1,5 +1,5 @@
 // The minigames of the pilot: what each is called and how it is explained on screen.
-import type { MiniId } from './types'
+import { PlayMode, type MiniId } from './types'
 
 export interface MiniInfo {
 	name: string
@@ -22,3 +22,24 @@ export const MINIS: Record<MiniId, MiniInfo> = {
 }
 
 export const MINI_IDS = Object.keys(MINIS) as MiniId[]
+
+/** Acting minigames are played in teams from this many players on */
+export const TEAM_MIN_PLAYERS = 4
+
+/** Drawing is never in teams: there is one canvas, so two teams can't draw at once */
+export function playsInTeams(id: MiniId, players: number) {
+	return MINIS[id].type === 'act' && id !== 'dibuja' && players >= TEAM_MIN_PLAYERS
+}
+
+export function playMode(id: MiniId, players: number): PlayMode {
+	if (id === 'duelo') return PlayMode.Duel
+	if (MINIS[id].type === 'buzz') return PlayMode.Solo
+	return playsInTeams(id, players) ? PlayMode.Teams : PlayMode.Together
+}
+
+export const PLAY_MODE_LABELS: Record<PlayMode, string> = {
+	[PlayMode.Solo]: 'Cada uno por su cuenta',
+	[PlayMode.Duel]: 'Cara a cara',
+	[PlayMode.Teams]: 'Por equipos',
+	[PlayMode.Together]: 'Todos juntos',
+}
