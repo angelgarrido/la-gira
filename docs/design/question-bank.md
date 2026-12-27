@@ -22,10 +22,10 @@ The same pipeline must later serve Moviola (films instead of songs), so nothing 
 | 8 | Prompts are plain files in the repo, versioned. | 2026-12-27 |
 | 9 | Async work follows the pattern used in the owner's other project (TODAY): SQS queues with Lambda workers and dead-letter queues, an LLM task registry, no Step Functions. | 2026-12-27 |
 | 10 | The admin page gets a questions screen: search, create, edit, hide, reclassify and delete, behind the same admin secret as the rooms screen (`SecretAdminKey`). | 2026-12-27 |
+| 11 | Enough questions: 5 per song, 10 per record, 20 per artist. An entity where nothing new was found is marked so it is not searched again and again. | 2026-12-27 |
 | 12 | Keep the budget casual: at most 100 entities a day, and each game queues at most 5 songs, 2 records and 2 artists. | 2026-12-27 |
 | 13 | When the search keeps finding sites that are not on the list, the admin can see them and add more sources. | 2026-12-27 |
 | 14 | An import format (JSON Lines) to start the bank with a list of about 1,000 songs or artists, made outside the pipeline at a controlled cost. | 2026-12-27 |
-| 11 | Enough questions: 5 per song, 10 per record, 20 per artist. An entity where nothing new was found is marked so it is not searched again and again. | 2026-12-27 |
 
 ## How it fits the game
 
