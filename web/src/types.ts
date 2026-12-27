@@ -42,6 +42,18 @@ export interface Track {
 }
 
 /** Where the real music comes from; the host picks it in the lobby. Values travel in snapshots and saves */
+/** How a minigame is played: who competes with whom */
+export enum PlayMode {
+	/** Everyone for themselves: the first to buzz answers */
+	Solo = 'solo',
+	/** Two players face to face; the rest are the jury */
+	Duel = 'duel',
+	/** Two teams made on the spot, each with its own performer */
+	Teams = 'teams',
+	/** One performs and everyone else guesses; the performer and whoever guesses score */
+	Together = 'together',
+}
+
 export enum MusicProvider {
 	Deezer = 'deezer',
 	ITunes = 'itunes',
