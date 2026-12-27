@@ -61,6 +61,7 @@ function home() {
 			<label>Código de sala<input id="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="5" placeholder="BCDFG"></label>
 			<button class="wide">Unirse</button>
 		</form>
+		<p class="muted"><a href="${withParams({ tv3d: '' })}">¿Tu tele puede con el 3D? Pruébalo</a></p>
 		${note ? `<p class="muted">${note}</p>` : ''}
 	</div>`
 	document.getElementById('resume')?.addEventListener('click', () => void host(saved!.session, saved!))
@@ -370,6 +371,8 @@ function admin() {
 }
 
 const room = params.get('sala')?.trim().toUpperCase()
-if (params.has('admin')) admin()
+// The 3D test for TVs (#41): its own chunk, so phones never download three.js
+if (params.has('tv3d')) void import('./tv3d/scene').then((tv) => tv.startTvTest(app))
+else if (params.has('admin')) admin()
 else if (room) void join(room)
 else home()

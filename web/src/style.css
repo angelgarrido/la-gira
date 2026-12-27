@@ -426,3 +426,13 @@ button.buzzer:active { transform: translateY(6px); box-shadow: 0 2px 0 color-mix
 /* The logo mark sits before the name wherever the brand shows */
 .brand { display: inline-flex; align-items: center; gap: .28em; }
 .brand::before { content: ""; width: .95em; height: .95em; flex: none; background: url('../../assets/brand/logo-mark.svg') center / contain no-repeat; }
+
+/* Prueba 3D para la tele (?tv3d): el lienzo a pantalla completa y los datos encima */
+.tv3d { position: fixed; inset: 0; z-index: 5; }
+.tv3d-canvas { display: block; width: 100%; height: 100%; }
+.tv3d-hud { position: absolute; top: 16px; left: 16px; max-width: min(460px, calc(100% - 32px)); padding: 14px 18px; border-radius: 14px; background: rgba(11, 15, 24, .78); }
+.tv3d-hud h1 { margin: 0 0 4px; font-family: var(--display); font-weight: 400; letter-spacing: .06em; color: var(--amber); }
+.tv3d-hud p { margin: 4px 0; }
+.tv3d-fps, .tv3d-die { font-size: 22px; }
+.tv3d-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.tv3d-buttons button:focus { outline: 3px solid var(--amber); outline-offset: 2px; }

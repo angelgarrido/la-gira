@@ -1,0 +1,83 @@
+// How much the 3D screen draws. TVs differ a lot, so the screen starts from what the device says
+// about itself and then trusts its own frame rate: it drops a level when it runs slow, never by brand.
+// Pure: no three.js, no DOM, so it is tested on its own.
+
+export enum Quality {
+	High = 'high',
+	Medium = 'medium',
+	Low = 'low',
+}
+
+export const QUALITY_LABELS: Record<Quality, string> = {
+	[Quality.High]: 'Alta',
+	[Quality.Medium]: 'Media',
+	[Quality.Low]: 'Baja',
+}
+
+export interface QualitySettings {
+	/** Most device pixels per CSS pixel; below 1 renders smaller and lets the TV scale it up */
+	pixelRatio: number
+	shadows: boolean
+	/** The moving coloured stage spotlights */
+	spotlights: boolean
+}
+
+export const SETTINGS: Record<Quality, QualitySettings> = {
+	[Quality.High]: { pixelRatio: 2, shadows: true, spotlights: true },
+	[Quality.Medium]: { pixelRatio: 1, shadows: false, spotlights: true },
+	[Quality.Low]: { pixelRatio: 0.6, shadows: false, spotlights: false },
+}
+
+const ORDER = [Quality.High, Quality.Medium, Quality.Low]
+
+export interface DeviceCaps {
+	webgl2: boolean
+	maxTextureSize: number
+	/** `navigator.deviceMemory`, in GB, when the browser tells */
+	memoryGb?: number
+	/** `navigator.hardwareConcurrency`, when the browser tells */
+	cores?: number
+}
+
+/** A first guess only: the frame rate has the last word */
+export function initialQuality(caps: DeviceCaps): Quality {
+	if (caps.memoryGb !== undefined && caps.memoryGb <= 1) return Quality.Low
+	if (!caps.webgl2 || caps.maxTextureSize < 8192) return Quality.Medium
+	if (caps.cores !== undefined && caps.cores <= 2) return Quality.Medium
+	return Quality.High
+}
+
+const WINDOW_MS = 2000
+/** Below this the board stutters visibly */
+const MIN_FPS = 40
+/** Slow windows in a row before dropping: one alone is usually a hiccup (a tab loading, a GC pause) */
+const SLOW_WINDOWS = 2
+
+export class FrameWatch {
+	fps = 0
+	private start: number | undefined
+	private frames = 0
+	private slow = 0
+
+	/** `auto` false: a quality picked by hand, which the watch only measures */
+	constructor(public quality: Quality, private auto = true) {}
+
+	/** Call once per drawn frame; returns the new quality when it has just dropped */
+	frame(now: number): Quality | undefined {
+		if (this.start === undefined) {
+			this.start = now
+			return undefined
+		}
+		this.frames++
+		const elapsed = now - this.start
+		if (elapsed < WINDOW_MS) return undefined
+		this.fps = Math.round((this.frames * 1000) / elapsed)
+		this.start = now
+		this.frames = 0
+		this.slow = this.fps < MIN_FPS ? this.slow + 1 : 0
+		if (!this.auto || this.slow < SLOW_WINDOWS || this.quality === Quality.Low) return undefined
+		this.slow = 0
+		this.quality = ORDER[ORDER.indexOf(this.quality) + 1]
+		return this.quality
+	}
+}

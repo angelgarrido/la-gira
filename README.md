@@ -73,6 +73,7 @@ npm run demo     # http://localhost:5173/?demo
 - `/?demo`: canciones inventadas y melodías sintetizadas, sin red. Los mandos son otras pestañas del mismo navegador.
 - `/` sin servidor desplegado: música real de Deezer, y los mandos también son otras pestañas del mismo navegador.
 - Con el servidor desplegado: salas de verdad con los móviles.
+- `/?tv3d` (o «¿Tu tele puede con el 3D? Pruébalo» en la portada): una prueba del tablero en 3D para abrir en el navegador de la tele. Enseña los fotogramas por segundo, la calidad, la tarjeta gráfica y si el dado cae en el número que dice. La calidad empieza según lo que cuenta el aparato y baja sola si va lento; los botones (que se manejan con el mando de la tele) la fijan a mano. Si no hay WebGL, lo dice. Los móviles nunca descargan este código.
 
 Si la pantalla se cierra o se recarga a mitad de partida, al volver a abrirla ofrece «Continuar la partida» en la misma sala, y los mandos siguen dentro. Una actuación que estaba en marcha vuelve a empezar, y si los dados ya estaban tirados, las fichas se mueven otra vez desde donde estaban antes de tirarlos.
 
@@ -136,4 +137,5 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
+- Tablero y dados en 3D con three.js (#41): de momento solo existe la prueba `/?tv3d`; la partida sigue con el tablero de siempre.
 - Más minijuegos: dos verdades y una mentira (#10) y karaoke con Spotify (#13).
