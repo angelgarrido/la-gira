@@ -286,6 +286,8 @@ To start with a bank instead of an empty table, the admin can import a file made
 | `song` | `ref`, `name`, `artists` (refs) | `mbid`, `records` (refs), `year`, `lang` |
 | `question` | `about` (ref), `kind`, `lang`, `text`, `answer`, `sources` (at least one `https` URL) | `options` (exactly 3 wrong ones; required for `choice` and `truths`), `topic`, `difficulty`, `refersTo`, `timeSensitive` |
 
+Per `kind`: `choice` needs exactly 3 wrong `options`; `open` takes none or 3 (so it can also be shown as a choice); `truths` takes the lie as `answer` and the 2 true statements as `options`; `number` needs a number as `answer`; `true-false` needs `"true"` or `"false"`. No option may repeat the answer. Defaults: `topic` `trivia`, `difficulty` `medium`, `timeSensitive` false. A ready-to-copy example is `docs/examples/bank-import.jsonl`, and a test keeps it valid.
+
 Values of `kind`, `topic`, `difficulty`, `artistType` and `recordType` are the enum values listed in this document. Lines can come in any order; a ref used before it is defined is fine.
 
 **A seed list** is the same file with only `artist`, `record` and `song` lines and no questions: «start with these 1,000 songs». Every entity in it is queued for the pipeline at low priority, so it goes through within the daily cap (1,000 songs at 100 a day take ten days) and never spends more than the cap allows.
