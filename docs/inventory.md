@@ -82,20 +82,9 @@ Read on 2026-12-26 for #14. This is a summary, not legal advice; the decisions a
 - The API is open to anyone without a key, with CORS open. Clients must identify themselves (done) and respect the rate limits and `Retry-After`.
 - No terms of service and no licence for the lyrics were found. It has a flag for "a copyright violation", so lyrics are treated as protected.
 
-**Open decisions**: whether to apply to Deezer (and describe the game honestly), switch the audio to the Deezer Widget if it can hide the title, drop the blurred and puzzle covers, or move to another music source; and whether lyrics can ever be shown outside a private pilot.
+**Owner's position (2026-12-27)**
 
-## Configuration sources in the repo
-
-| File | Configures |
-| --- | --- |
-| `sst.config.ts` | AWS provider, profile, region and tags; all resources; domains; the `VITE_*` values injected into the web build |
-| `package.json` | Workspaces and scripts (`sso`, `dev`, `demo`, `test`, `test:coverage`, `typecheck`, `build`, `secrets:load*`, `deploy*`, `remove`) |
-| `web/package.json`, `functions/package.json` | Workspace dependencies and the Vite scripts |
-| `vitest.config.ts` | Test run and the coverage floor |
-| `web/tsconfig.json`, `functions/tsconfig.json` | TypeScript per workspace |
-| `.nvmrc` | Node version (CI reads it too) |
-| `.secrets.template` | Names of the secrets each stage needs |
-| `.github/workflows/ci.yml` | CI jobs |
-| `.claude/settings.json` | Claude Code: attribution off, denied commands and files |
-| `.gitignore` | Build output, coverage, `.sst/`, secrets, local Claude settings |
-| `scripts/logo.py` | Generates the logo in `assets/brand/` and `web/public/favicon.svg` |
+- Keep the blurred and puzzle covers: the owner reads them as a game layer on top of the content, not a modification of it. The terms' wording (§III.2, §III.10) is ambiguous on this, so it is worth stating in the Deezer application.
+- Credit Deezer and the rights holders in the app, show the Deezer logo once the official files are available (partner-only), add a conditions-of-use page (#27) and the TDMRep reservation (#27).
+- No Deezer content goes to an LLM: the question bank (#12) uses open data such as MusicBrainz.
+- Still open: whether to apply to Deezer for an approved app, and whether to keep Deezer as the audio source or move to another provider (being researched). §III.3, audio only through the Deezer Widget, remains the main conflict.
