@@ -77,6 +77,8 @@ export function fromItunesEntry(entry: any): Track | null {
 }
 
 const LRCLIB = 'https://lrclib.net/api'
+// LRCLIB asks every client to identify itself; browsers can't set User-Agent, so it accepts this header
+const LRCLIB_CLIENT = 'La Gira (https://github.com/angelgarrido/la-gira)'
 const JSONP_TIMEOUT_MS = 12000
 let jsonpCounter = 0
 
@@ -149,7 +151,7 @@ export const realMusic: MusicSource = {
 	async lyrics(track) {
 		try {
 			const query = new URLSearchParams({ artist_name: track.artist, track_name: track.title })
-			const response = await fetch(`${LRCLIB}/get?${query}`)
+			const response = await fetch(`${LRCLIB}/get?${query}`, { headers: { 'Lrclib-Client': LRCLIB_CLIENT } })
 			if (!response.ok) return null
 			const data = await response.json()
 			return data.plainLyrics ? String(data.plainLyrics).split('\n') : null

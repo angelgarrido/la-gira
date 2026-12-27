@@ -4,7 +4,7 @@ import './style.css'
 import { DEMO, LOCAL_ROOMS, type Session, createRoom, joinRoom } from './api'
 import { characterSvg } from './characters'
 import { demoMusic } from './demo'
-import { Gira } from './engine'
+import { Gira, type SavedGira } from './engine'
 import { CATEGORY_NAMES, realMusic } from './music'
 import { type Channel, openChannel } from './realtime'
 import { playBlip, playClip } from './sound'
@@ -14,6 +14,10 @@ import { createUi } from './ui'
 const app = document.getElementById('app')!
 const params = new URLSearchParams(location.search)
 const OPTIONS_KEY = 'laGiraOptions'
+const SAVE_KEY = 'laGiraSaved'
+/** Room tokens last 12 hours; an older save could not reconnect to its room */
+const SAVE_MAX_AGE_MS = 11 * 60 * 60 * 1000
+const SAVE_DELAY_MS = 500
 const HEARTBEAT_MS = 4000
 const PAD_HELLO_MS = 15000
 const PAD_TIMEOUT_MS = 40000
@@ -36,9 +40,16 @@ function showMessage(title: string, text: string, action?: { label: string; href
 function home() {
 	const note = DEMO ? 'Modo demostración: canciones inventadas y sin conexión. Abre el enlace de unirse en otra pestaña de este navegador.'
 		: LOCAL_ROOMS ? 'Sin servidor: la música es real, pero los mandos solo funcionan en otras pestañas de este navegador.' : ''
+	const saved = loadGame()
 	app.innerHTML = `<div class="home">
 		<h1 class="brand big">La Gira</h1>
 		<p class="muted">Minijuegos de música, un tablero, dados y un gran concierto final. Gana quien llene el estadio.</p>
+		${saved ? `<div class="panel">
+			<h2>Partida a medias</h2>
+			<p class="muted">La pantalla se cerró o se recargó en mitad de la partida de la sala ${esc(saved.session.room)}. Los mandos siguen en la sala.</p>
+			<button class="primary wide big" id="resume">Continuar la partida</button>
+			<button class="wide" id="discard">Descartarla</button>
+		</div>` : ''}
 		<div class="panel">
 			<h2>Crear partida</h2>
 			<p class="muted">Este dispositivo será la pantalla y por él sale el sonido: ponlo en la tele o donde lo oiga todo el mundo.</p>
@@ -52,6 +63,8 @@ function home() {
 		</form>
 		${note ? `<p class="muted">${note}</p>` : ''}
 	</div>`
+	document.getElementById('resume')?.addEventListener('click', () => void host(saved!.session, saved!))
+	document.getElementById('discard')?.addEventListener('click', () => { clearGame(); home() })
 	const create = document.getElementById('create') as HTMLButtonElement
 	create.addEventListener('click', async () => {
 		create.disabled = true
@@ -73,27 +86,51 @@ function home() {
 
 // ── Host screen ─────────────────────────────────────────────────────────────
 
-async function host(session: Session) {
+async function host(session: Session, resume?: StoredGame) {
 	let channel: Channel | null = null
 	let ui: ReturnType<typeof createUi> | null = null
+	let saveTimer: ReturnType<typeof setTimeout> | undefined
 	const pads = new Map<string, { player: number | null; seen: number }>()
+	const createdAt = resume?.createdAt ?? Date.now()
 
+	// Saved a moment after the last change, not on every one: drawing sends many changes a second
+	const saveNow = () => {
+		clearTimeout(saveTimer)
+		const { phase } = game.snap
+		if (phase === 'lobby' || phase === 'end') clearGame()
+		else storeGame({ session, createdAt, demo: DEMO, game: game.save() })
+	}
+	const scheduleSave = () => {
+		clearTimeout(saveTimer)
+		saveTimer = setTimeout(saveNow, SAVE_DELAY_MS)
+	}
 	const publish = (snapshot: GiraSnapshot) => {
 		ui?.update(snapshot)
 		channel?.publish(snapshot)
 		if (snapshot.phase === 'lobby') saveOptions(snapshot.opts)
+		scheduleSave()
 	}
-	const game = new Gira({
+	const deps = {
 		music: DEMO ? demoMusic : realMusic,
-		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+		sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 		now: () => Date.now(),
 		random: Math.random,
 		onChange: publish,
-	}, session.room)
-	game.setOptions(loadOptions())
+	}
+	const restored = resume ? Gira.restore(deps, resume.game) : null
+	if (resume && !restored) {
+		clearGame()
+		return showMessage('No se ha podido recuperar la partida', 'La partida guardada está incompleta o es de otra versión del juego. Crea una nueva.', { label: 'Volver', href: withParams({}) })
+	}
+	const game = restored ?? new Gira(deps, session.room)
+	// After a resume the pads say hello within one hello period: until then keep the counts the save had,
+	// or the screen would take over everyone's controls for a few seconds
+	const keepPadsUntil = restored ? Date.now() + PAD_HELLO_MS + HEARTBEAT_MS : 0
+	if (!restored) game.setOptions(loadOptions())
 	if (DEMO) Object.assign(window, { gira: game }) // handy for poking around and for browser tests
 
 	const countPads = () => {
+		if (Date.now() < keepPadsUntil) return
 		const counts: Record<number, number> = {}
 		const now = Date.now()
 		for (const [id, pad] of pads) {
@@ -121,12 +158,47 @@ async function host(session: Session) {
 
 	// The heartbeat repairs lost messages and keeps viewers up to date: they cannot ask for the state
 	setInterval(() => { countPads(); channel?.publish(structuredClone(game.snap)) }, HEARTBEAT_MS)
+	// A reload right after a change would otherwise lose it before the delayed save runs
+	addEventListener('pagehide', saveNow)
 	addEventListener('beforeunload', (event) => { if (game.snap.phase !== 'lobby' && game.snap.phase !== 'end') event.preventDefault() })
 }
 
 // Saved options are plain text from storage: only known enum values get through
 const isProvider = (value: unknown): value is MusicProvider => Object.values(MusicProvider).includes(value as MusicProvider)
 const isLength = (value: unknown): value is BoardLength => Object.values(BoardLength).includes(value as BoardLength)
+
+interface StoredGame {
+	session: Session
+	createdAt: number
+	/** A demo game plays made-up songs: it only resumes in demo mode, and the other way round */
+	demo: boolean
+	game: SavedGira
+}
+
+/** The game the host screen was running before it closed or reloaded, if it can still go on */
+function loadGame(): StoredGame | null {
+	try {
+		const stored = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as StoredGame | null
+		if (!stored || stored.demo !== DEMO || typeof stored.session?.room !== 'string' || Date.now() - stored.createdAt > SAVE_MAX_AGE_MS) return null
+		return stored
+	} catch {
+		return null
+	}
+}
+function storeGame(stored: StoredGame) {
+	try {
+		localStorage.setItem(SAVE_KEY, JSON.stringify(stored))
+	} catch {
+		// without storage (or with it full) a reload simply loses the game, as before
+	}
+}
+function clearGame() {
+	try {
+		localStorage.removeItem(SAVE_KEY)
+	} catch {
+		// nothing to clear
+	}
+}
 
 function loadOptions(): Partial<GiraOptions> {
 	try {

@@ -61,22 +61,45 @@ Local files `.secrets`, `.secrets.dev` and `.secrets.prod` are ignored by git; `
 
 | Service | Used for | Notes |
 | --- | --- | --- |
-| Deezer API | Editorial playlists, 30-second previews, covers | Called from the browser with JSONP (no CORS headers). Preview URLs are signed and expire in about 15 minutes. Terms of use not read yet. |
+| Deezer API | Editorial playlists, 30-second previews, covers | Called from the browser with JSONP (no CORS headers). Preview URLs are signed and expire in about 15 minutes. No registered app. See "Terms of use" below: the current use does not comply. |
 | iTunes RSS feeds | Spain's «top songs» charts by genre: 30-second previews, covers, release dates, Apple Music links | `fetch` from the browser (CORS `*`), one call per category, no key. Terms: previews only to promote the music, with a link to the song and the credit «cortesía de iTunes»; streamed, never cached. Chosen by the owner on 2026-12-27 accepting the risk of the «no independent entertainment» clause while Apple is asked. <https://performance-partners.apple.com/search-api> |
-| LRCLIB | Lyrics | Lyrics are copyrighted: private pilot only. |
+| LRCLIB | Lyrics | `fetch` from the browser, identified with the `Lrclib-Client` header as its docs require. Rate limit about 45 requests a minute per IP (90 when identified). Lyrics are copyrighted: private pilot only. |
 
-## Configuration sources in the repo
+## Terms of use
 
-| File | Configures |
-| --- | --- |
-| `sst.config.ts` | AWS provider, profile, region and tags; all resources; domains; the `VITE_*` values injected into the web build |
-| `package.json` | Workspaces and scripts (`sso`, `dev`, `demo`, `test`, `test:coverage`, `typecheck`, `build`, `secrets:load*`, `deploy*`, `remove`) |
-| `web/package.json`, `functions/package.json` | Workspace dependencies and the Vite scripts |
-| `vitest.config.ts` | Test run and the coverage floor |
-| `web/tsconfig.json`, `functions/tsconfig.json` | TypeScript per workspace |
-| `.nvmrc` | Node version (CI reads it too) |
-| `.secrets.template` | Names of the secrets each stage needs |
-| `.github/workflows/ci.yml` | CI jobs |
-| `.claude/settings.json` | Claude Code: attribution off, denied commands and files |
-| `.gitignore` | Build output, coverage, `.sst/`, secrets, local Claude settings |
-| `scripts/logo.py` | Generates the logo in `assets/brand/` and `web/public/favicon.svg` |
+Read on 2026-12-26 for #14. This is a summary, not legal advice; the decisions are the owner's.
+
+**Deezer**: Terms of Use for Developers, <https://developers.deezer.com/termsofuse>, last updated 2026-10-27, French law.
+
+- API access is for developers "expressly selected and approved by DEEZER": you apply with a description of the app and get credentials. La Gira has no approved app; the public endpoints answer without a key, and the terms don't say whether they are covered.
+- Use must be private, personal and non-commercial, for the developer and the users, with no revenue of any kind.
+- §III.3: users may hear recordings, excerpts included, only through the Deezer Widget. La Gira plays the 30-second previews in its own player. The older, undated guidelines (<https://developers.deezer.com/guidelines>) still list the 30-second extract as available through the API, which contradicts this.
+- §III.2 and §III.10: no combining content with images and no derivative works, which the blurred and puzzle covers arguably are. §VI: covers belong to Deezer or the rights holders.
+- §III.4: no database or local copies (La Gira already stores nothing and re-fetches previews). §III.8: no AI or text and data mining, and a TDM opt-out such as TDMRep is required. This matters for the question bank (#12).
+- Every app must show a clearly visible Deezer logo (<https://developers.deezer.com/guidelines/logo>); the files are only for authorised partners (<https://deezerbrand.com>). Users must be told the conditions of use.
+
+**LRCLIB**: <https://lrclib.net/docs.md>
+
+- The API is open to anyone without a key, with CORS open. Clients must identify themselves (done) and respect the rate limits and `Retry-After`.
+- No terms of service and no licence for the lyrics were found. It has a flag for "a copyright violation", so lyrics are treated as protected.
+
+**Owner's position (2026-12-27)**
+
+- Keep the blurred and puzzle covers: the owner reads them as a game layer on top of the content, not a modification of it. The terms' wording (§III.2, §III.10) is ambiguous on this, so it is worth stating in the Deezer application.
+- Credit Deezer and the rights holders in the app, show the Deezer logo once the official files are available (partner-only), add a conditions-of-use page (#27) and the TDMRep reservation (#27).
+- No Deezer content goes to an LLM: the question bank (#12) uses open data such as MusicBrainz.
+- Still open: whether to apply to Deezer for an approved app, and whether to keep Deezer as the audio source or move to another provider (being researched). §III.3, audio only through the Deezer Widget, remains the main conflict.
+
+**Other audio providers** (researched 2026-12-27; not legal advice)
+
+| Provider | Previews without login | Fit for a guessing game | Why |
+| --- | --- | --- | --- |
+| Deezer API (today) | Yes, via JSONP | No, as the terms stand | §III.3 allows listening only through the Deezer Widget. A Deezer community manager wrote on 2025-10-19 that creating new API accesses is disabled; no later statement found. |
+| Deezer Widget | Probably (not verified) | No | An iframe that shows the track; no option found to hide the title, and no JavaScript control found. |
+| iTunes Search API | Yes: 30 s `previewUrl`, CORS `*` and JSONP (checked) | Possible, with risk | Previews only to promote the music, next to an iTunes or Apple Music badge linking to the track, credited "courtesy of iTunes", streamed and never cached, and not "for independent entertainment value". About 20 calls a minute. <https://performance-partners.apple.com/search-api> |
+| Apple Music API / MusicKit | No: paid developer token | No | Only to give subscribers access to full songs, user-started playback. |
+| Spotify Web API | No for new apps since 2024-11-27 | No | Its Developer Policy says "Do not create a game, including trivia quizzes" (checked). |
+| YouTube IFrame Player | Full videos | No | No hidden or background player, no isolating the audio. |
+| SoundCloud Widget | Depends on the track | Unverified | JavaScript control exists; the title can't be hidden; catalogue and terms not checked. |
+
+No provider found clearly allows mainstream previews in a guessing game with the title hidden. Cleanest paths: written approval from Deezer or Apple, or music La Gira has rights to (Creative Commons or royalty-free), giving up hits.

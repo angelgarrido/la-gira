@@ -14,3 +14,5 @@ coverage
 
 # Claude Code: personal local settings
 .claude/settings.local.json
+# Claude Code: isolated worktrees of the reviewer agents
+.claude/worktrees/
