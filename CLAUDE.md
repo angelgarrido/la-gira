@@ -149,7 +149,7 @@ The logo (the world as a wheel, its rim a skyline of landmarks, with a microphon
 
 Tabs for indentation, no semicolons, single quotes. Relative imports in `functions/` use the `.js` extension.
 
-Option values are string enums declared in `types.ts` (`MusicProvider.ITunes`, `BoardLength.Medium`), never bare strings in code. Their string values travel in snapshots and saves, so never change an existing value. Values that arrive as text (storage, form fields) are checked against the enum before use.
+Fixed sets of values (options, statuses, actions, message kinds) are string enums (`MusicProvider.ITunes`, `BoardLength.Medium`), declared in `types.ts` (or the backend module that owns them), never string unions or bare strings in code. Older string unions (minigame ids, square kinds, phases, roles) are converted when touched. Their string values travel in snapshots and saves, so never change an existing value. Values that arrive as text (storage, form fields) are checked against the enum before use.
 
 ## Deployment
 
