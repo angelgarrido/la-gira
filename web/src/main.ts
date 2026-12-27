@@ -1,14 +1,14 @@
 // Start-up: the home screen and then either the host screen (creates the room and runs the
 // engine) or a pad or viewer (joins a room and only draws what the host publishes).
 import './style.css'
-import { DEMO, LOCAL_ROOMS, type Session, createRoom, joinRoom } from './api'
+import { type AdminRoom, DEMO, LOCAL_ROOMS, type Session, adminAct, adminRooms, createRoom, joinRoom, roomIsClosed } from './api'
 import { characterSvg } from './characters'
 import { demoMusic } from './demo'
 import { Gira, type SavedGira } from './engine'
 import { GIRA_CATEGORIES, deezerMusic } from './music'
 import { type Channel, openChannel } from './realtime'
 import { playBlip, playClip } from './sound'
-import type { GiraOptions, GiraSnapshot, PadMessage } from './types'
+import { AdminAction, type GiraOptions, type GiraSnapshot, type PadMessage, type RoomClosed, RoomNotice, RoomStatus } from './types'
 import { createUi } from './ui'
 
 const app = document.getElementById('app')!
@@ -139,7 +139,22 @@ async function host(session: Session, resume?: StoredGame) {
 		game.setPads(counts)
 	}
 
-	const onPadMessage = (message: PadMessage) => {
+	let closing = false
+	// The «closed» notice reaches the host on the commands topic, where any pad can publish too, so the
+	// server has the last word. If it can't be asked, the game goes on: the authorizer still cuts the room off
+	const onClosedNotice = async () => {
+		if (closing) return
+		closing = true
+		const closed = await roomIsClosed(session.room).catch(() => false)
+		closing = false
+		if (!closed) return
+		clearInterval(heartbeat)
+		channel?.close()
+		showMessage('Sala cerrada', `El administrador ha cerrado la sala ${session.room} y la partida ha terminado.`, { label: 'Volver', href: withParams({}) })
+	}
+
+	const onPadMessage = (message: PadMessage | RoomClosed) => {
+		if (message?.t === RoomNotice.Closed) return void onClosedNotice()
 		if (!message || typeof message.pad !== 'string') return
 		pads.set(message.pad, { player: message.player, seen: Date.now() })
 		if (message.t === 'hello') {
@@ -156,7 +171,7 @@ async function host(session: Session, resume?: StoredGame) {
 	ui.update(structuredClone(game.snap))
 
 	// The heartbeat repairs lost messages and keeps viewers up to date: they cannot ask for the state
-	setInterval(() => { countPads(); channel?.publish(structuredClone(game.snap)) }, HEARTBEAT_MS)
+	const heartbeat = setInterval(() => { countPads(); channel?.publish(structuredClone(game.snap)) }, HEARTBEAT_MS)
 	// A reload right after a change would otherwise lose it before the delayed save runs
 	addEventListener('pagehide', saveNow)
 	addEventListener('beforeunload', (event) => { if (game.snap.phase !== 'lobby' && game.snap.phase !== 'end') event.preventDefault() })
@@ -257,7 +272,13 @@ async function join(room: string) {
 		startUi()
 	})
 
-	const channel = openChannel(session, (snapshot: GiraSnapshot) => {
+	const channel = openChannel(session, (message: GiraSnapshot | RoomClosed) => {
+		// Only the host and the admin's backend may publish on this topic, so the notice can be trusted
+		if (message && 't' in message && message.t === RoomNotice.Closed) {
+			channel.close()
+			return showMessage('Sala cerrada', `El administrador ha cerrado la sala ${room}.`, { label: 'Volver', href: withParams({}) })
+		}
+		const snapshot = message as GiraSnapshot
 		if (!snapshot || snapshot.room !== room) return
 		latest = snapshot
 		if (ui) return ui.update(snapshot)
@@ -271,6 +292,77 @@ async function join(room: string) {
 	}, 8000)
 }
 
+// ── Admin (hidden page: /?admin) ────────────────────────────────────────────
+
+const ADMIN_KEY = 'laGiraAdminKey'
+
+function admin() {
+	if (LOCAL_ROOMS) return showMessage('Administración', 'El panel de administración necesita el servidor desplegado.')
+	const stored = sessionStorage.getItem(ADMIN_KEY) ?? ''
+	app.innerHTML = `<div class="home"><h1 class="brand big">La Gira</h1>
+		<form class="panel" id="adminForm">
+			<h2>Administración</h2>
+			<label>Clave de administración<input id="adminKey" type="password" autocomplete="off" value="${esc(stored)}"></label>
+			<button class="primary wide">Ver salas</button>
+			<p class="bad" id="adminError" hidden></p>
+		</form>
+		<div class="panel" id="adminRooms" hidden></div>
+	</div>`
+	const keyField = document.getElementById('adminKey') as HTMLInputElement
+	const errorBox = document.getElementById('adminError')!
+	const list = document.getElementById('adminRooms')!
+	let armed = '' // closing and blocking need a second click on the same button
+
+	const fail = (error: unknown) => {
+		errorBox.textContent = error instanceof Error ? error.message : 'Algo ha fallado.'
+		errorBox.hidden = false
+	}
+	const show = (rooms: AdminRoom[]) => {
+		list.hidden = false
+		const time = (seconds: number) => new Date(seconds * 1000).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })
+		const actions = (room: AdminRoom) => [
+			room.status === RoomStatus.Open ? `<button class="ghost" data-admin="${AdminAction.Close}" data-room="${esc(room.code)}">Cerrar</button>` : '',
+			`<button class="ghost" data-admin="${AdminAction.Block}" data-room="${esc(room.code)}">Bloquear código</button>`,
+		].join('')
+		const row = (room: AdminRoom) => `<tr><td><b>${esc(room.code)}</b></td><td>${time(room.createdAt)}</td><td>${room.status === RoomStatus.Closed ? 'Cerrada' : 'Abierta'}</td><td>${actions(room)}</td></tr>`
+		list.innerHTML = rooms.length
+			? `<h2>Salas (${rooms.length})</h2><table class="admin"><tr><th>Código</th><th>Creada</th><th>Estado</th><th></th></tr>${rooms.map(row).join('')}</table>`
+			: '<h2>Salas</h2><p class="muted">No hay salas abiertas.</p>'
+	}
+	const load = async () => {
+		errorBox.hidden = true
+		try {
+			const key = keyField.value.trim()
+			show(await adminRooms(key))
+			sessionStorage.setItem(ADMIN_KEY, key) // only in this tab, so a reload doesn't ask again
+		} catch (error) {
+			fail(error)
+		}
+	}
+	document.getElementById('adminForm')!.addEventListener('submit', (event) => { event.preventDefault(); void load() })
+	list.addEventListener('click', async (event) => {
+		const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-admin]')
+		if (!button) return
+		const action = button.dataset.admin === AdminAction.Block ? AdminAction.Block : AdminAction.Close
+		const room = button.dataset.room!
+		if (armed !== `${action}:${room}`) {
+			armed = `${action}:${room}`
+			button.textContent = action === AdminAction.Block ? '¿Bloquear? Pulsa otra vez' : '¿Cerrar? Pulsa otra vez'
+			return
+		}
+		armed = ''
+		button.disabled = true
+		try {
+			await adminAct(keyField.value.trim(), room, action)
+			await load()
+		} catch (error) {
+			fail(error)
+		}
+	})
+	if (stored) void load()
+}
+
 const room = params.get('sala')?.trim().toUpperCase()
-if (room) void join(room)
+if (params.has('admin')) admin()
+else if (room) void join(room)
 else home()

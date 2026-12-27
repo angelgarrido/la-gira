@@ -1,6 +1,6 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
-// La Gira: static web + a minimal API (rooms) + a realtime channel. Music and lyrics are
+// La Gira: static web + a minimal API (rooms) + a realtime channel + one table (rooms for the admin). Music and lyrics are
 // fetched by the browser straight from Deezer and LRCLIB, so no key lives here.
 // Everything sits in eu-west-3 so it can be removed in one go. Unavoidable exceptions:
 // CloudFront and its certificate (us-east-1) and the DNS record in Route 53 (global).
@@ -29,14 +29,25 @@ export default $config({
 
 		// Loaded from `.secrets` with `npm run secrets:load` (see `.secrets.template`)
 		const tokenSecret = new sst.Secret('SecretRoomTokenKey')
+		// The admin types it into /?admin to list, close and block rooms
+		const adminSecret = new sst.Secret('SecretAdminKey')
+
+		// The one table: an entry per room while its tokens last (DynamoDB deletes it at `expires`) and
+		// blocked codes. Nothing personal; the game itself stays on the host screen
+		const data = new sst.aws.Dynamo('Data', {
+			fields: { pk: 'string', sk: 'string' },
+			primaryIndex: { hashKey: 'pk', rangeKey: 'sk' },
+			ttl: 'expires',
+		})
 
 		const realtime = new sst.aws.Realtime('Realtime', {
-			authorizer: { handler: 'functions/src/authorizer.handler', link: [tokenSecret] },
+			authorizer: { handler: 'functions/src/authorizer.handler', link: [tokenSecret, data] },
 		})
 
 		const api = new sst.aws.Function('Api', {
 			handler: 'functions/src/api.handler',
-			link: [tokenSecret],
+			// The realtime link lets the API publish the «sala cerrada» notice
+			link: [tokenSecret, adminSecret, data, realtime],
 			timeout: '10 seconds',
 			url: { cors: { allowOrigins: [`https://${domain}`, 'http://localhost:5173'] } },
 		})
