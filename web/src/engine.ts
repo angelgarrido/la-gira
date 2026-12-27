@@ -261,7 +261,8 @@ export class Gira {
 	/** A command from a player's pad or from the host screen (`SCREEN` when it belongs to nobody) */
 	async command(playerId: number, cmd: GiraCommand): Promise<void> {
 		const s = this.snap
-		if (playerId !== SCREEN && !s.players[playerId]) return
+		// The id comes from a phone: `players['constructor']` or `players['0']` would find something, so only integers count
+		if (playerId !== SCREEN && (!Number.isInteger(playerId) || !s.players[playerId])) return
 		if (s.phase === 'wheel') return this.onWheel(playerId, cmd)
 		if (s.phase === 'buzz') return this.onBuzz(playerId, cmd)
 		if (s.phase === 'act') return this.onAct(playerId, cmd)

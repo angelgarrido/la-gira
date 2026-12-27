@@ -107,6 +107,16 @@ describe('starting a game', () => {
 })
 
 describe('buzzer minigames', () => {
+	// The id comes from a phone: `players['constructor']` or `players['0']` would find something
+	it.each(['constructor', '0', '__proto__', 1.5, Number.NaN, -2, 99])('ignores a command from %s, which is not a player', async (id) => {
+		const { game, s } = await newGame(3)
+		await play(game, 'quiz')
+		const before = structuredClone(s.buzz)
+		await game.command(id as never, { a: 'buzz' })
+		expect(s.buzz).toEqual(before)
+		expect(s.buzz!.answering).toBeUndefined()
+	})
+
 	it('starts the game with the music of the chosen provider', async () => {
 		const asked: unknown[][] = []
 		const music: MusicSource = { ...demoMusic, tracks: async (...args) => { asked.push(args); return DEMO_TRACKS } }

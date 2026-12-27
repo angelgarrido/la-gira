@@ -85,11 +85,11 @@ npm run build
 
 ## Desplegar
 
-Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `.secrets.template`).
+Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `secrets.template`).
 
 ```bash
 npm run sso                          # inicio de sesión de AWS
-cp .secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
+cp secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
 npm run deploy:dev                   # carga .secrets.dev y despliega el stage dev
 ```
 
@@ -135,5 +135,6 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - La música real se ha comprobado contra Deezer, iTunes y LRCLIB, pero no una partida entera con ella en un navegador (#7).
 - **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
+- Un mando puede hacerse pasar por otro jugador de su sala (pulsar o tirar el dado por él): la pantalla no sabe qué móvil es de quién, solo lo que cada uno dice. Lo que nunca puede es hacer de pantalla (juzgar su propia respuesta o pasar de ronda).
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
 - Más minijuegos: dos verdades y una mentira (#10) y karaoke con Spotify (#13).

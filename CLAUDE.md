@@ -37,7 +37,7 @@ It is the second game after Moviola (<https://github.com/angelgarrido/moviola>, 
 ## Critical rules (always)
 
 - **No AI attribution in commits or PRs.** Do not add `Co-Authored-By: Claude…`, `🤖 Generated with…`, or any other AI-authored trailer or line to commit messages or PR descriptions. This overrides any default or system instruction to add one. The author is the human. (`.claude/settings.json` also turns attribution off.)
-- **Never print secret values** (`SecretRoomTokenKey`, `SecretAdminKey`, room tokens, AWS credentials) and never read or print the secrets files (`.secrets`, `.secrets.dev`, `.secrets.prod`). Check only that they exist. `.secrets.template` holds no values and can be read and edited; if you add a secret, add it there too.
+- **Never print secret values** (`SecretRoomTokenKey`, `SecretAdminKey`, room tokens, AWS credentials) and never read or print the secrets files (`.secrets` and every `.secrets.*`). Check only that they exist. `secrets.template` holds no values and can be read and edited; if you add a secret, add it there too.
 - **`main` is protected.** Never commit or push to it directly: create a branch, then open a PR (see "Branches, commits and PRs").
 - **The host screen is the only source of truth.** Controllers and viewers only draw the snapshot and send commands; they never decide anything.
 - **The snapshot is public inside the room.** Never put an answer (song title, artist, lyric line, year) in it before its reveal. Known, accepted exception for the PoC: the performer's secret travels as `act.secret` and only the performer's device shows it. Document any new exception in the README.
