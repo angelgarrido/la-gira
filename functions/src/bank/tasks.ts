@@ -4,6 +4,7 @@
 // Schemas are for structured outputs (`output_config.format`): every object closed and every
 // property required, and no numeric or length limits (unsupported), which outputs.ts checks instead.
 import { Difficulty, QuestionKind, Topic } from './model.js'
+import { CheckProblem } from './outputs.js'
 import { GapKind } from './passage.js'
 
 export enum BankTask {
@@ -69,7 +70,7 @@ const CHECK_SCHEMA = object({
 		items: object({
 			question: { type: 'integer' },
 			ok: { type: 'boolean' },
-			problem: textOrNull,
+			problem: { anyOf: [{ type: 'string', enum: values(CheckProblem).filter((problem) => problem !== CheckProblem.NoVerdict) }, { type: 'null' }] },
 		}),
 	},
 })

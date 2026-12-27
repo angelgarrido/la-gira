@@ -33,6 +33,10 @@ describe('buildQueries', () => {
 		expect(buildQueries({ kind: EntityKind.Artist, name: 'The "Best" Band', lang: 'es' })[0]).toBe('"The Best Band" curiosidades')
 	})
 
+	it.each(['Ke$ha', 'A$AP Rocky', '$$$', "Guns N' $&"])('keeps a %s in a name exactly as written', (name) => {
+		expect(buildQueries({ kind: EntityKind.Song, name, artist: name, lang: 'es' })[0]).toBe(`"${name}" "${name}" historia de la canción`)
+	})
+
 	it('leaves the artist out when a song or record has none', () => {
 		expect(buildQueries({ kind: EntityKind.Song, name: 'Despechá', lang: 'es' })[0]).toBe('"Despechá" historia de la canción')
 	})
@@ -77,6 +81,20 @@ describe('task registry', () => {
 		expect(profile.model).toBe('claude-opus-5-5')
 		const prompt = await readFile(new URL(`../../../prompts/${profile.prompt}`, import.meta.url), 'utf8')
 		expect(prompt.length).toBeGreaterThan(200)
+	})
+
+	it.each([BankTask.Check, BankTask.Passage])('%s says its positions are numbered from 0, as the code reads them', async (task) => {
+		const prompt = await readFile(new URL(`../../../prompts/${TASKS[task].prompt}`, import.meta.url), 'utf8')
+		expect(prompt).toMatch(/numbered from 0/)
+	})
+
+	it.each([
+		[BankTask.Extract, Object.values(Topic)],
+		[BankTask.Write, [...Object.values(QuestionKind), ...Object.values(Difficulty)]],
+		[BankTask.Check, Object.values(CheckProblem).filter((problem) => problem !== CheckProblem.NoVerdict)],
+	])('the %s prompt names every value its schema allows', async (task, values) => {
+		const prompt = await readFile(new URL(`../../../prompts/${TASKS[task].prompt}`, import.meta.url), 'utf8')
+		for (const value of values) expect(prompt).toContain(`\`${value}\``)
 	})
 
 	it.each(Object.values(BankTask))('%s has a schema structured outputs accepts: every object closed, no numeric or length limits', (task) => {
@@ -124,8 +142,14 @@ describe('parseExtract', () => {
 		expect(result.dropped).toEqual([{ index: 0, reason }])
 	})
 
-	it('keeps the site a page says the story came from', () => {
-		expect(parseExtract({ facts: [{ ...fact, citesSite: 'www.Hola.com' }] }, context).facts[0].citesSite).toBe('hola.com')
+	it.each([
+		['www.Hola.com', 'hola.com'],
+		['https://www.billboard.com/music/x', 'billboard.com'],
+		['Billboard', undefined], // a name, not a site: it would never match the site of a page
+		['¡Hola!', undefined],
+		['hola .com', undefined],
+	])('keeps the site a page says the story came from: %s → %s', (cited, site) => {
+		expect(parseExtract({ facts: [{ ...fact, citesSite: cited }] }, context).facts[0].citesSite).toBe(site)
 	})
 
 	it.each([null, 'facts', { facts: 'none' }, []])('refuses output that is not the expected shape: %o', (output) => {
@@ -179,6 +203,11 @@ describe('parseCheck', () => {
 	it('fails closed: a verdict that is not clearly ok is a failure', () => {
 		const verdicts = parseCheck({ verdicts: [{ question: 0, ok: 'yes', problem: null }, { question: 1, ok: true, problem: 'wrong-entity' }, { question: 7, ok: true, problem: null }] }, 2)
 		expect(verdicts).toEqual([{ ok: false, problem: CheckProblem.NoVerdict }, { ok: false, problem: CheckProblem.WrongEntity }])
+	})
+
+	it('never lets a later ok undo a failure for the same question', () => {
+		expect(parseCheck({ verdicts: [{ question: 0, ok: false, problem: 'not-supported' }, { question: 0, ok: true, problem: null }] }, 1)).toEqual([{ ok: false, problem: CheckProblem.NotSupported }])
+		expect(parseCheck({ verdicts: [{ question: 0, ok: true, problem: null }, { question: 0, ok: false, problem: 'gives-away' }] }, 1)).toEqual([{ ok: false, problem: CheckProblem.GivesAway }])
 	})
 
 	it('treats an unknown problem as "other"', () => {

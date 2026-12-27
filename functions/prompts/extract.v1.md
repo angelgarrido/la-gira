@@ -17,7 +17,7 @@ A `facts` list. For each fact on the page that is about one of the given entitie
 - `refersTo`: the year or date the fact is about («2023», «2019-06»), or null.
 - `timeSensitive`: true when it may stop being true (who someone is dating, «currently», a record that may be broken), false for things that happened and stay true.
 - `repeatsFact`: if the page states a fact we already hold (in `known`), the `id` of that fact, and the statement can be short. Otherwise null.
-- `citesSite`: if the page says it took the story from another outlet («según ¡Hola!», «as reported by Billboard»), that outlet's site name. Otherwise null.
+- `citesSite`: if the page says it took the story from another outlet («según ¡Hola!», «as reported by Billboard»), that outlet's web domain, such as `hola.com` or `billboard.com`. If you don't know its domain, null. Otherwise null.
 
 ## Rules
 

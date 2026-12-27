@@ -32,7 +32,8 @@ export function buildQueries({ kind, name, artist, lang }: QueryTarget): string[
 	// Not Spanish, or unknown: alternate Spanish and English, so both presses are searched
 	const templates = lang === 'es' ? spanish : interleave(spanish, ENGLISH[kind])
 	return templates.slice(0, MAX_QUERIES).map((template) =>
-		template.replace('{name}', quoted(name)).replace(' {artist}', artist ? ` ${quoted(artist)}` : ''),
+		// Replacer functions, so a "$" in a name (Ke$ha) is taken literally, not as a pattern
+		template.replace('{name}', () => quoted(name)).replace(' {artist}', () => (artist ? ` ${quoted(artist)}` : '')),
 	)
 }
 

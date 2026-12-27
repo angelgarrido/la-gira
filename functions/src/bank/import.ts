@@ -217,7 +217,7 @@ function readQuestion(line: Line, problem: (message: string) => void): ImportedQ
 
 	const options = line.options === undefined ? [] : isStringList(line.options) ? line.options.map((option) => option.trim()) : null
 	if (!options) fail('"options" must be a list of texts')
-	else if (kind) for (const message of questionProblems({ kind, text, answer, options })) fail(message)
+	for (const message of questionProblems({ kind, text, answer, options: options ?? [] })) fail(message)
 
 	const question: ImportedQuestion = {
 		about, kind: kind as QuestionKind, lang, text, answer, options: options ?? [],

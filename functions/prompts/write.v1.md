@@ -13,7 +13,7 @@ A `questions` list. For each fact worth asking about, write the question in ever
 - `choice`: `options` holds exactly three wrong answers, plausible and of the same type as the answer (three other cities, three other years).
 - `number`: the answer is only a number (a year, a count), written with digits and no separators.
 - `true-false`: a statement; `answer` is `"true"` or `"false"`; `options` is empty. Make false statements by changing one detail of the fact.
-- `truths`: two truths and a lie about the entity. `text` introduces them («Dos son verdad y una es mentira sobre…»); `answer` is the lie; `options` holds the two true statements, taken from the facts given.
+- `truths`: two truths and a lie about the entity. `text` introduces them («Dos son verdad y una es mentira sobre…»); `answer` is the lie, made by changing one detail of the fact named in `fact`; `options` holds the two true statements, taken from the facts given (they may come from other facts in the list).
 
 Each question has:
 

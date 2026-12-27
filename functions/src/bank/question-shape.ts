@@ -10,7 +10,8 @@ export const MAX_OPTION = 80
 const NUMBER = /^-?\d+(\.\d+)?$/
 
 export interface QuestionShape {
-	kind: QuestionKind
+	/** Unknown when the kind itself was invalid: the checks that don't depend on it still run */
+	kind?: QuestionKind
 	text: string
 	answer: string
 	options: string[]

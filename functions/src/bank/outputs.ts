@@ -51,19 +51,22 @@ export function parseExtract(output: unknown, context: { entities: string[]; fac
 		if (refersTo) fact.refersTo = refersTo
 		// An id we never gave can't be a repeat: keep the fact as a new one
 		if (typeof item.repeatsFact === 'string' && context.facts.includes(item.repeatsFact)) fact.repeatsFact = item.repeatsFact
-		const cited = optional(item.citesSite)
-		if (cited) fact.citesSite = siteName(cited)
+		const cited = optional(item.citesSite) && siteName(optional(item.citesSite) as string)
+		if (cited) fact.citesSite = cited
 		facts.push(fact)
 	})
 	return { facts, dropped }
 }
 
-/** "www.Hola.com" or "https://hola.com/x" → "hola.com" */
-function siteName(text: string): string {
+const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
+
+/** "www.Hola.com" or "https://hola.com/x" → "hola.com"; a bare name ("Billboard") can't match any page's site, so it is dropped */
+function siteName(text: string): string | undefined {
 	try {
-		return siteOf(text.includes('://') ? text : `https://${text}`)
+		const site = siteOf(text.includes('://') ? text : `https://${text}`)
+		return DOMAIN.test(site) ? site : undefined
 	} catch {
-		return text.toLowerCase()
+		return undefined
 	}
 }
 
@@ -121,13 +124,18 @@ export type Verdict = { ok: true } | { ok: false; problem: CheckProblem }
 /** One verdict per question, in order. Fails closed: anything but a clear ok, with no problem, is a failure. */
 export function parseCheck(output: unknown, questionCount: number): Verdict[] {
 	const verdicts: Verdict[] = Array.from({ length: questionCount }, () => ({ ok: false, problem: CheckProblem.NoVerdict }))
+	// A failure sticks: a second verdict for the same question can fail it, never pass it again
+	const failed = new Set<number>()
 	for (const item of list(output, 'verdicts', 'check')) {
 		if (!isObject(item) || !Number.isInteger(item.question) || (item.question as number) < 0 || (item.question as number) >= questionCount) continue
 		const index = item.question as number
-		if (item.ok === true && item.problem == null) verdicts[index] = { ok: true }
+		if (item.ok === true && item.problem == null) {
+			if (!failed.has(index)) verdicts[index] = { ok: true }
+		}
 		else if (item.ok === true || item.ok === false) {
 			const problem = has(CheckProblem, item.problem) && item.problem !== CheckProblem.NoVerdict ? item.problem : CheckProblem.Other
 			verdicts[index] = { ok: false, problem }
+			failed.add(index)
 		}
 	}
 	return verdicts
