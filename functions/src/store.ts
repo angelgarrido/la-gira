@@ -2,7 +2,7 @@
 // expire. The only data La Gira keeps on a server, and nothing in it is personal.
 import { ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb'
 import { Resource } from 'sst'
-import { type ListedRoom, ROOM_TTL_SECONDS, type RoomEntry, RoomStatus } from './rooms.js'
+import { type ListedRoom, ROOM_TTL_SECONDS, type RoomEntry, RoomStatus, closedUntil } from './rooms.js'
 
 const db = new DynamoDBClient({})
 const TABLE = () => Resource.Data.name
@@ -61,14 +61,16 @@ export async function listRooms(): Promise<ListedRoom[]> {
 	return rooms.sort((a, b) => b.createdAt - a.createdAt)
 }
 
-/** Marks a room closed until its entry expires, together with its tokens */
+/** Marks a room closed for longer than any token issued before the close can last */
 export async function closeRoom(code: string): Promise<void> {
 	await db.send(new UpdateItemCommand({
 		TableName: TABLE(),
 		Key: { pk: { S: ROOMS }, sk: { S: code } },
-		UpdateExpression: 'SET #status = :closed, expires = if_not_exists(expires, :expires), createdAt = if_not_exists(createdAt, :now)',
+		// `expires` is overwritten, not kept: a room closed late in its life would otherwise reopen while
+		// tokens issued shortly before the close are still valid
+		UpdateExpression: 'SET #status = :closed, expires = :expires, createdAt = if_not_exists(createdAt, :now)',
 		ExpressionAttributeNames: { '#status': 'status' },
-		ExpressionAttributeValues: { ':closed': { S: RoomStatus.Closed }, ':expires': { N: String(now() + ROOM_TTL_SECONDS) }, ':now': { N: String(now()) } },
+		ExpressionAttributeValues: { ':closed': { S: RoomStatus.Closed }, ':expires': { N: String(closedUntil(now())) }, ':now': { N: String(now()) } },
 	}))
 }
 

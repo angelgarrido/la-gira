@@ -3,8 +3,14 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { isRoomCode } from './token.js'
 
-/** A room entry lives as long as its tokens; DynamoDB deletes it after `expires` */
+/** How long a room token is valid, and so how long a room entry must live; DynamoDB deletes it after `expires` */
 export const ROOM_TTL_SECONDS = 12 * 60 * 60
+
+/**
+ * Until when a room closed now stays closed. Tokens issued before the close may last up to a full
+ * token lifetime from now (a pad can join just before it), so the closed entry must outlive them.
+ */
+export const closedUntil = (nowSeconds: number) => nowSeconds + ROOM_TTL_SECONDS
 
 /** Stored in the table as text, so the values never change */
 export enum RoomStatus {

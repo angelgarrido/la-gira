@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AdminActionKind, RoomStatus, adminRoute, isAdminKey, roomVerdict } from '../rooms'
+import { AdminActionKind, ROOM_TTL_SECONDS, RoomStatus, adminRoute, closedUntil, isAdminKey, roomVerdict } from '../rooms'
 
 const KEY = 'a'.repeat(64)
 
@@ -46,5 +46,18 @@ describe('who may enter a room', () => {
 		['a room whose entry has expired but is not yet deleted', { status: RoomStatus.Closed, expires: now - 1 }, false, RoomStatus.Open],
 	] as const)('%s', (_name, room, blocked, expected) => {
 		expect(roomVerdict(room, blocked, now)).toBe(expected)
+	})
+})
+
+describe('closing a room', () => {
+	it('lasts at least as long as any token issued before the close, however late it comes', () => {
+		const created = 1_000_000
+		// A pad joins near the end of the room's first 12 hours, and the admin closes it just after
+		const joinedAt = created + 10 * 3600
+		const tokenExpires = joinedAt + ROOM_TTL_SECONDS
+		const closedAt = created + 11 * 3600
+		const entry = { status: RoomStatus.Closed, expires: closedUntil(closedAt) }
+		expect(entry.expires).toBeGreaterThanOrEqual(tokenExpires)
+		expect(roomVerdict(entry, false, tokenExpires - 1)).toBe(RoomStatus.Closed)
 	})
 })

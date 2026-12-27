@@ -5,11 +5,10 @@ import { randomInt } from 'node:crypto'
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda'
 import { Resource } from 'sst'
 import { announceClosed } from './notify.js'
-import { AdminActionKind, RoomStatus, adminRoute, isAdminKey, roomVerdict } from './rooms.js'
+import { AdminActionKind, ROOM_TTL_SECONDS, RoomStatus, adminRoute, isAdminKey, roomVerdict } from './rooms.js'
 import { blockCode, closeRoom, createRoom, getRoom, isBlocked, listRooms } from './store.js'
 import { type Role, isRoomCode, newRoomCode, signToken } from './token.js'
 
-const TOKEN_TTL_SECONDS = 12 * 60 * 60
 const JOIN_ROLES: Role[] = ['pad', 'viewer']
 /** Room codes are drawn at random; this many collisions in a row means something else is wrong */
 const CODE_TRIES = 5
@@ -21,7 +20,8 @@ const json = (statusCode: number, body: unknown): APIGatewayProxyResultV2 => ({
 })
 
 function issue(room: string, role: Role) {
-	const exp = Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS
+	// The same lifetime as the room's entry in the table, so a closed room outlives every token of it
+	const exp = Math.floor(Date.now() / 1000) + ROOM_TTL_SECONDS
 	return { room, role, token: signToken({ room, role, exp }, Resource.SecretRoomTokenKey.value) }
 }
 
