@@ -228,6 +228,74 @@ describe('buzzer minigames', () => {
 		expect(s.buzz!.stimulus.kind).toBe('audio')
 	})
 
+	it('duelo picks two rivals and only they can buzz; everyone else judges', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'duelo')
+		const duel = s.mini!.duel!
+		expect(duel).toHaveLength(2)
+		expect(duel[0]).not.toBe(duel[1])
+		expect(s.buzz!.stimulus.kind).toBe('audio')
+		expect(s.buzz!.prompt).toContain(s.players[duel[0]].name)
+		const onlooker = s.players.find((p) => !duel.includes(p.id))!.id
+		await game.command(onlooker, { a: 'buzz' })
+		expect(s.buzz!.answering).toBeUndefined()
+		await game.command(duel[1], { a: 'buzz' })
+		expect(s.buzz!.answering).toBe(duel[1])
+		await game.command(onlooker, { a: 'show' })
+		await game.command(onlooker, { a: 'judge', ok: true })
+		expect(points(game)[duel[1]]).toBe(STEP_VALUES[0])
+		expect(points(game).filter((_, id) => !duel.includes(id))).toEqual([0, 0])
+	})
+
+	it('the same two rivals play the whole duel', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'duelo')
+		const duel = [...s.mini!.duel!]
+		await game.command(SCREEN, { a: 'giveup' })
+		await game.command(SCREEN, { a: 'next' })
+		expect(s.mini!.item).toBe(2)
+		expect(s.mini!.duel).toEqual(duel)
+	})
+
+	it.each([[2, 1], [3, 4], [4, 7], [5, 2], [8, 9]])('nobody duels twice before everyone has duelled once (%i players, seed %i)', async (players, seed) => {
+		const { game, s } = await newGame(players, demoMusic, seed)
+		const duellists: number[] = []
+		for (let round = 0; round < Math.ceil(players / 2); round++) {
+			await play(game, 'duelo')
+			duellists.push(...s.mini!.duel!)
+			s.mini!.item = s.mini!.items // skip the songs: only who duels matters here
+		}
+		const firstRound = duellists.slice(0, players)
+		expect(new Set(firstRound).size).toBe(players)
+	})
+
+	it('línea de tiempo shows four songs without their years and reveals them oldest first', async () => {
+		const { game, s } = await newGame(3)
+		await play(game, 'linea')
+		const stim = s.buzz!.stimulus
+		expect(stim.kind).toBe('timeline')
+		if (stim.kind !== 'timeline') return
+		expect(stim.songs.map((song) => song.label)).toEqual(['A', 'B', 'C', 'D'])
+		// The year is the answer: the songs shown carry nothing else than these fields, and nothing has been revealed
+		for (const song of stim.songs) expect(Object.keys(song).sort()).toEqual(['artist', 'cover', 'label', 'title'])
+		expect(s.buzz!.answer).toBeUndefined()
+		expect(s.buzz!.value).toBe(2)
+		await answer(game, 1, true)
+		const lines = s.buzz!.answer!.lines!
+		expect(lines).toHaveLength(4)
+		const shownYears = lines.map((line) => Number(line.match(/\((\d{4})\)$/)![1]))
+		expect(shownYears).toEqual([...shownYears].sort((a, b) => a - b))
+		expect(s.buzz!.answer!.text).toBe(lines.map((line) => line[0]).join(' · '))
+		expect(points(game)[1]).toBe(2)
+	})
+
+	it('línea de tiempo becomes a song clip when the songs have no years', async () => {
+		const noYears: MusicSource = { ...demoMusic, tracks: async () => DEMO_TRACKS.map((t) => ({ ...t, year: undefined })), resolve: async (t) => t }
+		const { game, s } = await newGame(3, noYears)
+		await play(game, 'linea')
+		expect(s.buzz!.stimulus.kind).toBe('audio')
+	})
+
 	it('quiz relámpago asks one question worth two points', async () => {
 		const { game, s } = await newGame()
 		await play(game, 'quiz')
@@ -670,6 +738,13 @@ describe('saving and restoring the game', () => {
 		await restored.command(SCREEN, { a: 'next' })
 		expect(restored.snap.mini!.item).toBe(2)
 		expect(restored.snap.act!.actor).toBe(secondActor)
+	})
+
+	it('remembers who has already duelled', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'duelo')
+		const { restored } = reload(game)
+		for (const id of s.mini!.duel!) expect((restored as any).dueled.get(id)).toBe(1)
 	})
 
 	it('remembers who has already performed', async () => {

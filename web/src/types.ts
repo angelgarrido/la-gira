@@ -17,7 +17,7 @@ export interface Fx {
 	text?: string
 }
 
-export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
+export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'linea' | 'duelo' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
 export type GiraPhase = 'lobby' | 'loading' | 'wheel' | 'buzz' | 'act' | 'dice' | 'move' | 'end'
 /** Board sizes the host can pick. The values travel in snapshots and saves, so they never change */
 export enum BoardLength {
@@ -84,6 +84,8 @@ export type Stimulus =
 	| { kind: 'image'; url: string; mode: 'blur' | 'puzzle'; level: number; tiles: number[] }
 	| { kind: 'lyrics'; lines: string[] }
 	| { kind: 'question'; text: string }
+	/** Línea de tiempo: songs to put in order, never with their year (that is the answer) */
+	| { kind: 'timeline'; songs: { label: string; title: string; artist: string; cover: string }[] }
 
 export interface Answer {
 	text: string
@@ -126,6 +128,8 @@ export interface GiraSnapshot {
 		/** Every few rounds the player in last place picks the minigame among `options` */
 		chooser?: number
 		options?: MiniId[]
+		/** Duelo: the two rivals, the only ones who may buzz */
+		duel?: number[]
 	}
 	buzz?: {
 		prompt: string
@@ -189,4 +193,21 @@ export type GiraCommand =
 export const SCREEN = -1
 
 /** What travels from a pad to the host screen */
+/** Same values as in functions/src/rooms.ts (web and functions share no code: keep both in sync) */
+export enum RoomStatus {
+	Open = 'open',
+	Closed = 'closed',
+}
+export enum AdminAction {
+	Close = 'close',
+	Block = 'block',
+}
+/** What the admin's «close» sends to a room; same shape as in functions/src/notify.ts */
+export enum RoomNotice {
+	Closed = 'closed',
+}
+export interface RoomClosed {
+	t: RoomNotice.Closed
+}
+
 export type PadMessage = { t: 'hello'; pad: string; player: number | null } | { t: 'cmd'; pad: string; player: number; cmd: GiraCommand }

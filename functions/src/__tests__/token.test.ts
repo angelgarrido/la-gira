@@ -6,8 +6,8 @@ import { grantsFor } from '../topics'
 const SECRET = 'secreto-de-prueba'
 const future = Math.floor(Date.now() / 1000) + 60
 
-describe('token de sala', () => {
-	it('acepta un token propio y rechaza uno manipulado, caducado o de otro secreto', () => {
+describe('room token', () => {
+	it('accepts its own token and rejects a tampered, expired or foreign-key one', () => {
 		const token = signToken({ room: 'BCDFG', role: 'pad', exp: future }, SECRET)
 		expect(verifyToken(token, SECRET)).toMatchObject({ room: 'BCDFG', role: 'pad' })
 		const [, signature] = token.split('.')
@@ -18,7 +18,7 @@ describe('token de sala', () => {
 		expect(verifyToken('basura', SECRET)).toBeNull()
 	})
 
-	it('genera códigos de sala válidos', () => {
+	it('generates valid room codes', () => {
 		const code = newRoomCode((max) => Math.floor(Math.random() * max))
 		expect(isRoomCode(code)).toBe(true)
 		expect(isRoomCode('abcde')).toBe(false)
@@ -26,8 +26,8 @@ describe('token de sala', () => {
 	})
 })
 
-describe('permisos por papel', () => {
-	it('solo la pantalla publica el estado y solo los mandos envían órdenes', () => {
+describe('permissions by role', () => {
+	it('only the screen publishes state and only controllers send commands', () => {
 		const prefix = 'moviola/dev'
 		expect(grantsFor('host', prefix, 'BCDFG')).toEqual({ subscribe: ['moviola/dev/BCDFG/cmd'], publish: ['moviola/dev/BCDFG/state'] })
 		expect(grantsFor('pad', prefix, 'BCDFG')).toEqual({ subscribe: ['moviola/dev/BCDFG/state'], publish: ['moviola/dev/BCDFG/cmd'] })

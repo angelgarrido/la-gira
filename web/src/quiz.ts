@@ -67,3 +67,26 @@ export function recitalLines(lines: string[], count = 6): string[] | null {
 	const clean = lines.map((line) => line.trim()).filter((line) => line.length > 8)
 	return clean.length >= count ? clean.slice(0, count) : null
 }
+
+export const TIMELINE_SONGS = 4
+
+/**
+ * Four songs from different years for the timeline: `shown` in a random order (what players see),
+ * `ordered` oldest first (the answer). Null when the tracks don't give four distinct years.
+ */
+export function pickTimeline(tracks: Track[], random: () => number): { shown: Track[]; ordered: Track[] } | null {
+	const byYear = new Map<number, Track>()
+	for (const track of tracks) if (track.year && !byYear.has(track.year)) byYear.set(track.year, track)
+	if (byYear.size < TIMELINE_SONGS) return null
+	const chosen = [...byYear.values()].slice(0, TIMELINE_SONGS)
+	const ordered = [...chosen].sort((a, b) => a.year! - b.year!)
+	let shown = [...chosen]
+	// Shuffled, but never already in order: that would give the answer away
+	do {
+		for (let i = shown.length - 1; i > 0; i--) {
+			const j = Math.floor(random() * (i + 1))
+			;[shown[i], shown[j]] = [shown[j], shown[i]]
+		}
+	} while (shown.every((track, i) => track === ordered[i]))
+	return { shown, ordered }
+}

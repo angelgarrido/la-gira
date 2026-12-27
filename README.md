@@ -26,6 +26,8 @@ Todo se dice **en voz alta**. Nadie escribe: la respuesta se grita y el resto de
 | Portada oculta | Pulsador | La portada aparece borrosa o tapada con piezas y se va descubriendo |
 | Adivina la letra | Pulsador | La letra en pantalla con puntos donde faltan palabras |
 | Quiz | Pulsador | Una pregunta sobre la canción con el fragmento de fondo |
+| Duelo | Pulsador | Dos jugadores al azar, cara a cara: solo ellos pueden pulsar y el resto hace de jurado. Nadie repite duelo hasta que hayan jugado todos |
+| Línea de tiempo | Pulsador | Salen cuatro canciones sin su año; quien pulsa las ordena en voz alta de la más antigua a la más nueva |
 | Tararea | Actuación | Alguien tararea sin letra |
 | Mímica | Actuación | Sin hablar ni cantar: el título o el grupo |
 | Dibuja el título | Actuación | Se dibuja en el móvil y se ve en la pantalla |
@@ -83,17 +85,26 @@ npm run build
 
 ## Desplegar
 
-Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. El único secreto es `SecretRoomTokenKey` (ver `.secrets.template`).
+Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `.secrets.template`).
 
 ```bash
 npm run sso                          # inicio de sesión de AWS
-cp .secrets.template .secrets.dev    # y rellena SecretRoomTokenKey (openssl rand -hex 32)
+cp .secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
 npm run deploy:dev                   # carga .secrets.dev y despliega el stage dev
 ```
 
 Para producción: `.secrets.prod` y `npm run deploy:prod`. `npm run remove` borra un stage.
 
-El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La partida vive en la pantalla.
+El servidor crea salas y firma los tokens de los mandos. Solo guarda, en una tabla, el código y la hora de cada sala mientras sus tokens valen (12 horas) y los códigos bloqueados; nada personal. La partida vive en la pantalla.
+
+### Administración
+
+La página oculta `/?admin` pide la clave `SecretAdminKey` y muestra las salas abiertas, con su código y la hora a la que se crearon. Desde ahí se puede:
+
+- **Cerrar una sala:** se acaba su partida, la pantalla y los mandos lo ven al momento y nadie puede volver a entrar. Las conexiones que siguieran abiertas se cortan en menos de 5 minutos.
+- **Bloquear un código:** además de cerrarla, ese código no se vuelve a dar nunca.
+
+Necesita el servidor desplegado: en modo demostración o sin servidor no hay nada que administrar.
 
 ## Estructura
 
@@ -125,4 +136,4 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
-- Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
+- Más minijuegos: dos verdades y una mentira (#10) y karaoke con Spotify (#13).

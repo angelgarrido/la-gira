@@ -4,7 +4,7 @@
 import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, venueOf } from './board'
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
-import { gapLyrics, makeQuestion, recitalLines } from './quiz'
+import { TIMELINE_SONGS, gapLyrics, makeQuestion, pickTimeline, recitalLines } from './quiz'
 import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, MusicProvider, BoardLength, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
@@ -36,6 +36,9 @@ const MOVE_PAUSE_MS = 2200
 const TEAM_MIN_PLAYERS = 4
 const MIN_TRACKS = 8
 const LYRICS_TRIES = 4
+/** Songs drawn at most while looking for four with different years */
+const TIMELINE_TRIES = 10
+const TIMELINE_LABELS = ['A', 'B', 'C', 'D']
 const MAX_STROKE_NUMBERS = 8000
 const PUZZLE_TILES = 16
 
@@ -68,6 +71,7 @@ export interface SavedGira {
 	answer: Answer | null
 	plan: Performance[]
 	acted: [number, number][]
+	dueled: [number, number][]
 	lastMini?: MiniId
 	finishers: number[]
 	fxId: number
@@ -88,6 +92,7 @@ export class Gira {
 	private answer: Answer | null = null
 	private plan: Performance[] = []
 	private acted = new Map<number, number>()
+	private dueled = new Map<number, number>()
 	private lastMini?: MiniId
 	private finishers: number[] = []
 	/** Bumped whenever the item in play changes, so a stale timer can tell it is stale */
@@ -125,7 +130,7 @@ export class Gira {
 	private capture(): SavedGira {
 		return structuredClone({
 			format: SAVE_FORMAT, snap: this.snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer,
-			plan: this.plan, acted: [...this.acted], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
+			plan: this.plan, acted: [...this.acted], dueled: [...this.dueled], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
 		})
 	}
 
@@ -144,7 +149,7 @@ export class Gira {
 	static restore(deps: Deps, data: unknown): Gira | null {
 		const saved = data as Partial<SavedGira> | null
 		if (!saved || typeof saved !== 'object' || saved.format !== SAVE_FORMAT || saved.snap?.game !== 'gira') return null
-		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.finishers]
+		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.dueled, saved.finishers]
 		if (!lists.every(Array.isArray) || typeof saved.snap.room !== 'string') return null
 		return new Gira(deps, saved.snap.room, saved as SavedGira)
 	}
@@ -156,6 +161,7 @@ export class Gira {
 		this.answer = saved.answer
 		this.plan = saved.plan
 		this.acted = new Map(saved.acted)
+		this.dueled = new Map(saved.dueled)
 		this.lastMini = saved.lastMini
 		this.finishers = saved.finishers
 		this.fxId = saved.fxId + RESTORE_JUMP
@@ -235,6 +241,7 @@ export class Gira {
 		this.deck = []
 		this.known = []
 		this.acted.clear()
+		this.dueled.clear()
 		this.lastMini = undefined
 		s.board = generateBoard(s.opts.length, this.deps.random)
 		for (const player of s.players) Object.assign(player, { pos: 0, points: 0, passUsed: false })
@@ -297,6 +304,11 @@ export class Gira {
 		for (const player of s.players) player.points = 0
 		this.plan = MINIS[id].type === 'act' ? this.planPerformances(id) : []
 		s.mini = { id, item: 0, items: MINIS[id].type === 'act' ? this.plan.length : BUZZ_ITEMS }
+		if (id === 'duelo') {
+			const ids = s.players.map((p) => p.id)
+			const first = this.pickFairly(ids, this.dueled)
+			s.mini.duel = [first, this.pickFairly(ids.filter((p) => p !== first), this.dueled)]
+		}
 		await this.nextItem()
 	}
 
@@ -336,8 +348,17 @@ export class Gira {
 		const cover = track.cover
 		let buzz: Omit<NonNullable<GiraSnapshot['buzz']>, 'step' | 'done' | 'msg' | 'value'> & { value?: number }
 		const lyric = id === 'letra' ? await this.lyricGap(track) : null
+		const timeline = id === 'linea' ? await this.timeline(track) : null
 
-		if (id === 'quiz') {
+		if (id === 'linea' && timeline) {
+			const label = (song: Track) => TIMELINE_LABELS[timeline.shown.indexOf(song)]
+			this.answer = {
+				text: timeline.ordered.map(label).join(' · '),
+				lines: timeline.ordered.map((song) => `${label(song)} · «${song.title}», ${song.artist} (${song.year})`),
+			}
+			const songs = timeline.shown.map((song) => ({ label: label(song), title: song.title, artist: song.artist, cover: song.cover }))
+			buzz = { prompt: 'De la más antigua a la más nueva', stimulus: { kind: 'timeline', songs }, steps: 1 }
+		} else if (id === 'quiz') {
 			const question = makeQuestion(track, this.known, this.deps.random)
 			this.answer = { text: question.answer, cover, link: track.link }
 			buzz = { prompt: 'Quiz relámpago', stimulus: { kind: 'question', text: question.text }, steps: 1 }
@@ -364,10 +385,25 @@ export class Gira {
 				steps: single ? 1 : STEP_VALUES.length,
 			}
 		}
+		if (id === 'duelo') {
+			const [a, b] = s.mini!.duel!.map((p) => s.players[p].name)
+			buzz.prompt = `Duelo: ${a} contra ${b}. ¿Qué canción es?`
+		}
 		const value = buzz.steps === 1 ? SINGLE_STEP_VALUE : STEP_VALUES[0]
 		s.phase = 'buzz'
 		s.act = undefined
 		s.buzz = { ...buzz, step: 0, value, done: false, msg: '', bis, answering: bis }
+	}
+
+	/** Four songs from different years, starting with `first` and drawing more as needed */
+	private async timeline(first: Track) {
+		const drawn = [first]
+		for (let attempt = 0; attempt < TIMELINE_TRIES; attempt++) {
+			const timeline = drawn.length >= TIMELINE_SONGS ? pickTimeline(drawn, this.deps.random) : null
+			if (timeline) return timeline
+			drawn.push(await this.drawTrack())
+		}
+		return null
 	}
 
 	/** A lyric with gaps from this track or, failing that, from one of the next few */
@@ -389,6 +425,8 @@ export class Gira {
 		switch (cmd.a) {
 			case 'buzz':
 				if (!open || playerId === SCREEN) return
+				// In a duel only the two rivals buzz (the final encore is never a duel)
+				if (buzz.bis === undefined && s.mini?.duel && !s.mini.duel.includes(playerId)) return
 				buzz.answering = playerId
 				buzz.msg = `${s.players[playerId].name} responde en voz alta.`
 				this.fx('stamp', playerId, '¡Lo sé!')
@@ -466,10 +504,15 @@ export class Gira {
 
 	/** Random, but with memory: nobody acts twice before everyone has acted once */
 	private pickActor(candidates: number[]): number {
-		const fewest = Math.min(...candidates.map((id) => this.acted.get(id) ?? 0))
-		const actor = this.pick(candidates.filter((id) => (this.acted.get(id) ?? 0) === fewest))
-		this.acted.set(actor, fewest + 1)
-		return actor
+		return this.pickFairly(candidates, this.acted)
+	}
+
+	/** Picks among those with the fewest turns in `turns`, and counts the turn */
+	private pickFairly(candidates: number[], turns: Map<number, number>): number {
+		const fewest = Math.min(...candidates.map((id) => turns.get(id) ?? 0))
+		const chosen = this.pick(candidates.filter((id) => (turns.get(id) ?? 0) === fewest))
+		turns.set(chosen, fewest + 1)
+		return chosen
 	}
 
 	private async setupAct(id: MiniId, performance: Performance) {
