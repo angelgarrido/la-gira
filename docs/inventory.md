@@ -88,3 +88,17 @@ Read on 2026-12-26 for #14. This is a summary, not legal advice; the decisions a
 - Credit Deezer and the rights holders in the app, show the Deezer logo once the official files are available (partner-only), add a conditions-of-use page (#27) and the TDMRep reservation (#27).
 - No Deezer content goes to an LLM: the question bank (#12) uses open data such as MusicBrainz.
 - Still open: whether to apply to Deezer for an approved app, and whether to keep Deezer as the audio source or move to another provider (being researched). §III.3, audio only through the Deezer Widget, remains the main conflict.
+
+**Other audio providers** (researched 2026-12-27; not legal advice)
+
+| Provider | Previews without login | Fit for a guessing game | Why |
+| --- | --- | --- | --- |
+| Deezer API (today) | Yes, via JSONP | No, as the terms stand | §III.3 allows listening only through the Deezer Widget. A Deezer community manager wrote on 2025-10-19 that creating new API accesses is disabled; no later statement found. |
+| Deezer Widget | Probably (not verified) | No | An iframe that shows the track; no option found to hide the title, and no JavaScript control found. |
+| iTunes Search API | Yes: 30 s `previewUrl`, CORS `*` and JSONP (checked) | Possible, with risk | Previews only to promote the music, next to an iTunes or Apple Music badge linking to the track, credited "courtesy of iTunes", streamed and never cached, and not "for independent entertainment value". About 20 calls a minute. <https://performance-partners.apple.com/search-api> |
+| Apple Music API / MusicKit | No: paid developer token | No | Only to give subscribers access to full songs, user-started playback. |
+| Spotify Web API | No for new apps since 2024-11-27 | No | Its Developer Policy says "Do not create a game, including trivia quizzes" (checked). |
+| YouTube IFrame Player | Full videos | No | No hidden or background player, no isolating the audio. |
+| SoundCloud Widget | Depends on the track | Unverified | JavaScript control exists; the title can't be hidden; catalogue and terms not checked. |
+
+No provider found clearly allows mainstream previews in a guessing game with the title hidden. Cleanest paths: written approval from Deezer or Apple, or music La Gira has rights to (Creative Commons or royalty-free), giving up hits.
