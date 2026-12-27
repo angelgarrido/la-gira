@@ -10,11 +10,22 @@ Better questions than the ones `quiz.ts` builds from metadata (artist, album, de
 
 Deezer's developer terms (2026-10-27, §III.8; see `docs/inventory.md` → "Terms of use") forbid using Deezer content with AI or for text and data mining. Sending Deezer titles, artists or albums to an LLM to generate questions is exactly that. Options:
 
-1. **Key the bank on artist + title only and take the facts from open sources**, not from Deezer: MusicBrainz (core data CC0) for release dates and albums, Wikipedia (CC BY-SA) for background. Deezer stays only as the audio and cover source. *Recommended*, and it survives a later switch away from Deezer.
+1. **Key the bank on artist + title only and take the facts from open sources**, not from Deezer: MusicBrainz (core data CC0) for release dates and albums, Wikipedia (CC BY-SA) for background. Deezer stays only as the audio and cover source. **Accepted by the owner on 2026-12-27.** It also survives a later switch away from Deezer.
 2. Ask Deezer for permission when applying for an app (see #14).
 3. Drop the feature.
 
-The rest of this design assumes option 1. Fan sites and news, mentioned in the issue, are left out: their text is copyrighted and scraping it is fragile; the LLM's own knowledge plus open data is enough for trivia.
+The rest of this design assumes option 1.
+
+## Second source: news and gossip (owner's request)
+
+The owner wants questions from music news and gossip too, which open data doesn't cover («¿Con quién salió…?», «¿Qué artista se cayó del escenario en…?»). To keep them validated:
+
+- The generation job uses Claude's web search tool limited to a list of allowed sites (`allowed_domains`), so the model only reads those sites.
+- Every such question must cite the article it comes from (the `source` field), and the job drops any question without one.
+- Questions state the fact in our own words; no text from the article is copied into the bank. Robots.txt and each site's terms are checked before a site goes on the list.
+- These questions start with lower priority and only move up once players have rated them; «Está mal» retires them as fast as the others.
+
+Which sites go on the list is the owner's choice. Web search adds its own per-search cost on top of the tokens, so it runs only for songs that already have their open-data questions.
 
 ## What it breaks: "no database"
 
@@ -59,7 +70,8 @@ Guards: only host tokens can trigger generation; at most 100 songs per call; a d
 
 ## Open questions for the owner
 
-1. Accept option 1 (open data, no Deezer content to the LLM)?
+1. ~~Accept option 1 (open data, no Deezer content to the LLM)?~~ Accepted.
 2. Accept a DynamoDB table as the one exception to "no database"?
 3. Opus 5.5 or Haiku 5.5, or measure both on 50 songs first?
 4. Should 👍 / 👎 appear after every question, or only now and then, so the game keeps its pace?
+5. Which news or gossip sites go on the allowed list?
