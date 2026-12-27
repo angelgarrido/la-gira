@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aliasKey, cleanUrl, normaliseName, siteOf, sourceKey } from '../keys.js'
+import { EntityKind } from '../model.js'
 
 describe('normaliseName', () => {
 	it.each([
@@ -49,12 +50,16 @@ describe('normaliseName', () => {
 
 describe('aliasKey', () => {
 	it('joins artist and title so the same song from two catalogues gets one key', () => {
-		expect(aliasKey('ROSALÍA', 'DESPECHÁ')).toBe(aliasKey('Rosalía', 'Despechá - Single'))
-		expect(aliasKey('Rosalía', 'Despechá')).toBe('alias#rosalia|despecha')
+		expect(aliasKey(EntityKind.Song, 'ROSALÍA', 'DESPECHÁ')).toBe(aliasKey(EntityKind.Song, 'Rosalía', 'Despechá - Single'))
+		expect(aliasKey(EntityKind.Song, 'Rosalía', 'Despechá')).toBe('alias#song#rosalia|despecha')
 	})
 
 	it('keys an artist on its own', () => {
-		expect(aliasKey('Rosalía')).toBe('alias#rosalia')
+		expect(aliasKey(EntityKind.Artist, 'Rosalía')).toBe('alias#artist#rosalia')
+	})
+
+	it('keeps a title track apart from the record it is named after', () => {
+		expect(aliasKey(EntityKind.Song, 'Rosalía', 'Motomami')).not.toBe(aliasKey(EntityKind.Record, 'Rosalía', 'Motomami'))
 	})
 })
 
