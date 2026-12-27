@@ -17,7 +17,7 @@ export interface Fx {
 	text?: string
 }
 
-export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
+export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'linea' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
 export type GiraPhase = 'lobby' | 'loading' | 'wheel' | 'buzz' | 'act' | 'dice' | 'move' | 'end'
 export type BoardLength = 'short' | 'medium' | 'long'
 
@@ -70,6 +70,8 @@ export type Stimulus =
 	| { kind: 'image'; url: string; mode: 'blur' | 'puzzle'; level: number; tiles: number[] }
 	| { kind: 'lyrics'; lines: string[] }
 	| { kind: 'question'; text: string }
+	/** Línea de tiempo: songs to put in order, never with their year (that is the answer) */
+	| { kind: 'timeline'; songs: { label: string; title: string; artist: string; cover: string }[] }
 
 export interface Answer {
 	text: string

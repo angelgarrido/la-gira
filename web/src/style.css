@@ -372,6 +372,13 @@ button.team-pick { display: flex; align-items: center; gap: 12px; text-align: le
 .tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
 .tiles i { background: repeating-linear-gradient(45deg, #172233 0 10px, #1e2c42 10px 20px); border: 1px solid #05070c; transition: opacity .6s, transform .6s; }
 .tiles i.open { opacity: 0; transform: scale(.4) rotate(12deg); }
+.timeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1.5vw, 24px); width: 100%; }
+.timeline .song { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
+.timeline .song b { font-family: var(--display); font-weight: 400; font-size: clamp(28px, 4vw, 64px); line-height: 1; color: var(--amber); }
+.timeline .song img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.timeline .song p { margin: 0; font-weight: 700; font-size: clamp(14px, 1.6vw, 26px); overflow-wrap: anywhere; }
+.timeline .song small { color: var(--muted, #8fa0bd); font-size: clamp(12px, 1.2vw, 20px); }
+@media (max-width: 640px) { .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lyrics p { font-size: clamp(18px, 3vw, 44px); line-height: 1.35; font-weight: 500; letter-spacing: .02em; }
 .answer-card { display: flex; gap: 18px; align-items: center; text-align: left; animation: rise .4s ease-out both; max-width: 92%; }
 .answer-card img { width: min(30vh, 32%); aspect-ratio: 1; object-fit: cover; border-radius: 12px; box-shadow: 0 14px 30px -14px #000; }

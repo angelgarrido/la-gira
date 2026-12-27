@@ -26,6 +26,7 @@ Todo se dice **en voz alta**. Nadie escribe: la respuesta se grita y el resto de
 | Portada oculta | Pulsador | La portada aparece borrosa o tapada con piezas y se va descubriendo |
 | Adivina la letra | Pulsador | La letra en pantalla con puntos donde faltan palabras |
 | Quiz | Pulsador | Una pregunta sobre la canción con el fragmento de fondo |
+| Línea de tiempo | Pulsador | Salen cuatro canciones sin su año; quien pulsa las ordena en voz alta de la más antigua a la más nueva |
 | Tararea | Actuación | Alguien tararea sin letra |
 | Mímica | Actuación | Sin hablar ni cantar: el título o el grupo |
 | Dibuja el título | Actuación | Se dibuja en el móvil y se ve en la pantalla |
@@ -131,4 +132,4 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
-- Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
+- Más minijuegos: dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
