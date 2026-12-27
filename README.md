@@ -73,6 +73,7 @@ npm run demo     # http://localhost:5173/?demo
 - `/?demo`: canciones inventadas y melodías sintetizadas, sin red. Los mandos son otras pestañas del mismo navegador.
 - `/` sin servidor desplegado: música real de Deezer, y los mandos también son otras pestañas del mismo navegador.
 - Con el servidor desplegado: salas de verdad con los móviles.
+- `/?tv3d` (o «¿Tu tele puede con el 3D? Pruébalo» en la portada): una prueba del tablero en 3D para abrir en el navegador de la tele. Enseña los fotogramas por segundo, la calidad, la tarjeta gráfica y si el dado cae en el número que dice. La calidad empieza según lo que cuenta el aparato y baja sola si va lento; los botones (que se manejan con el mando de la tele) la fijan a mano. Si no hay WebGL, lo dice. Los móviles nunca descargan este código.
 
 Si la pantalla se cierra o se recarga a mitad de partida, al volver a abrirla ofrece «Continuar la partida» en la misma sala, y los mandos siguen dentro. Una actuación que estaba en marcha vuelve a empezar, y si los dados ya estaban tirados, las fichas se mueven otra vez desde donde estaban antes de tirarlos.
 
@@ -137,4 +138,5 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Un mando puede hacerse pasar por otro jugador de su sala (pulsar o tirar el dado por él): la pantalla no sabe qué móvil es de quién, solo lo que cada uno dice. Lo que nunca puede es hacer de pantalla (juzgar su propia respuesta o pasar de ronda).
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
+- Tablero y dados en 3D con three.js (#41): de momento solo existe la prueba `/?tv3d`; la partida sigue con el tablero de siempre.
 - Más minijuegos: dos verdades y una mentira (#10) y karaoke con Spotify (#13).
