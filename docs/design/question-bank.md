@@ -29,7 +29,7 @@ Which sites go on the list is the owner's choice. Web search adds its own per-se
 
 ## What it breaks: "no database"
 
-This is the first feature that needs storage. The smallest store that handles concurrent votes correctly is one **DynamoDB table** (`sst.aws.Dynamo`) in the same SST app and account. A JSON file in S3 would be simpler but loses votes when two rooms vote at once. Nothing personal is stored: no player names, no rooms, only questions and vote counts.
+This is the first feature that needs storage (accepted by the owner on 2026-12-27). The smallest store that handles concurrent votes correctly is one **DynamoDB table** (`sst.aws.Dynamo`) in the same SST app and account. A JSON file in S3 would be simpler but loses votes when two rooms vote at once. Nothing personal is stored: no player names, no rooms, only questions and vote counts.
 
 | Key | Value |
 | --- | --- |
@@ -71,7 +71,7 @@ Guards: only host tokens can trigger generation; at most 100 songs per call; a d
 ## Open questions for the owner
 
 1. ~~Accept option 1 (open data, no Deezer content to the LLM)?~~ Accepted.
-2. Accept a DynamoDB table as the one exception to "no database"?
+2. ~~Accept a DynamoDB table as the one exception to "no database"?~~ Accepted on 2026-12-27.
 3. Opus 5.5 or Haiku 5.5, or measure both on 50 songs first?
 4. Should 👍 / 👎 appear after every question, or only now and then, so the game keeps its pace?
 5. Which news or gossip sites go on the allowed list?
