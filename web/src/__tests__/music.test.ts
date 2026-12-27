@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ITUNES_CATEGORIES, fromItunesEntry, safeLink } from '../music'
+import { MusicProvider } from '../types'
 
 /** One entry of an iTunes «top songs» feed, trimmed to the fields La Gira reads */
 const entry = {
@@ -27,7 +28,7 @@ describe('iTunes feed entries', () => {
 			preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/preview.m4a',
 			year: 1987,
 			link: 'https://music.apple.com/es/album/sweet-child-o-mine/1377826053?i=1377826892&uo=2',
-			provider: 'itunes',
+			provider: MusicProvider.ITunes,
 		})
 	})
 

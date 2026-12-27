@@ -8,7 +8,7 @@ import { MOTION, confetti, replay } from './fx'
 import { type Point, roadPath, routePoints, stopsPerRow, townSigns } from './route'
 import { MINIS } from './minis'
 import type { ChannelStatus } from './realtime'
-import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, type MusicProvider, type Player, type Role, SCREEN, type Square } from './types'
+import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, MusicProvider, BoardLength, type Player, type Role, SCREEN, type Square } from './types'
 
 export interface UiContext {
 	role: Role
@@ -516,9 +516,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				</div>
 				<h2>La gira</h2>
 				<div class="row">
-					${Object.keys(ctx.categories).length > 1 ? select('provider', 'Fuente', [['deezer', 'Deezer'], ['itunes', 'iTunes (Apple)']], s.opts.provider) : ''}
+					${Object.keys(ctx.categories).length > 1 ? select('provider', 'Fuente', [[MusicProvider.Deezer, 'Deezer'], [MusicProvider.ITunes, 'iTunes (Apple)']], s.opts.provider) : ''}
 					${select('category', 'Música', categoriesOf(s.opts.provider).map((name, i) => [i, name]), s.opts.category)}
-					${select('length', 'Duración', [['short', 'Corta (20 casillas)'], ['medium', 'Media (30 casillas)'], ['long', 'Larga (40 casillas)']], s.opts.length)}
+					${select('length', 'Duración', [[BoardLength.Short, 'Corta (20 casillas)'], [BoardLength.Medium, 'Media (30 casillas)'], [BoardLength.Long, 'Larga (40 casillas)']], s.opts.length)}
 				</div>
 				${s.error ? `<p class="bad">${esc(s.error)}</p>` : ''}
 				<button class="primary wide big" data-ui="start">Empezar la gira</button>
@@ -697,9 +697,11 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (!ctx.host) return
 		if (field.dataset.ui === 'name') return ctx.host.renamePlayer(Number(field.dataset.player), field.value)
 		// Each provider has its own categories, so a new provider starts from its first one
-		if (field.dataset.opt === 'provider') ctx.host.setOptions({ provider: field.value as MusicProvider, category: 0 })
+		const provider = Object.values(MusicProvider).find((value) => value === field.value)
+		const length = Object.values(BoardLength).find((value) => value === field.value)
+		if (field.dataset.opt === 'provider' && provider) ctx.host.setOptions({ provider, category: 0 })
 		if (field.dataset.opt === 'category') ctx.host.setOptions({ category: Number(field.value) })
-		if (field.dataset.opt === 'length') ctx.host.setOptions({ length: field.value as any })
+		if (field.dataset.opt === 'length' && length) ctx.host.setOptions({ length })
 	})
 	// A name field with focus postpones the repaint: catch up when it loses focus
 	root.addEventListener('focusout', () => setTimeout(() => snap && paint(snap), 0))

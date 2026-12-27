@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEMO_TRACKS, demoMusic } from '../demo'
 import { ACT_MS, ACT_POINTS, AUDIO_SECONDS, BIS_PENALTY, BUZZ_ITEMS, CHOOSER_EVERY, DICE, Gira, MAX_PLAYERS, STEAL_STEPS, STEP_VALUES, WRONG_BUZZ } from '../engine'
 import { venueOf } from '../board'
-import { type GiraSnapshot, type MiniId, type MusicSource, SCREEN, type Square } from '../types'
+import { BoardLength, type GiraSnapshot, type MiniId, MusicProvider, type MusicSource, SCREEN, type Square } from '../types'
 import { manualClock, seeded } from './helpers'
 
 async function newGame(players = 4, music: MusicSource = demoMusic, seed = 11) {
@@ -51,14 +51,14 @@ describe('lobby', () => {
 		game.renamePlayer(1, '   ')
 		game.cycleAvatar(0)
 		game.setPads({ 1: 2 })
-		game.setOptions({ length: 'short' })
+		game.setOptions({ length: BoardLength.Short })
 		game.removeLastPlayer()
 		expect(game.snap.players).toHaveLength(2)
 		expect(game.snap.players[0].name).toBe('Lola')
 		expect(game.snap.players[1].name).not.toBe('')
 		expect(game.snap.players[0].avatar).not.toBe(before)
 		expect(game.snap.players.map((p) => p.pads)).toEqual([0, 2])
-		expect(game.snap.opts.length).toBe('short')
+		expect(game.snap.opts.length).toBe(BoardLength.Short)
 	})
 })
 
@@ -111,9 +111,9 @@ describe('buzzer minigames', () => {
 		const asked: unknown[][] = []
 		const music: MusicSource = { ...demoMusic, tracks: async (...args) => { asked.push(args); return DEMO_TRACKS } }
 		const game = new Gira({ music, sleep: async () => {}, now: () => 0, random: seeded(2), onChange: () => {} }, 'TEST1')
-		game.setOptions({ provider: 'itunes', category: 2 })
+		game.setOptions({ provider: MusicProvider.ITunes, category: 2 })
 		await game.start()
-		expect(asked).toEqual([[2, 'itunes']])
+		expect(asked).toEqual([[2, MusicProvider.ITunes]])
 	})
 
 	it('the link to buy or hear the song arrives only with the reveal', async () => {

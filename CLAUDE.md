@@ -149,6 +149,8 @@ The logo (the world as a wheel, its rim a skyline of landmarks, with a microphon
 
 Tabs for indentation, no semicolons, single quotes. Relative imports in `functions/` use the `.js` extension.
 
+Option values are string enums declared in `types.ts` (`MusicProvider.ITunes`, `BoardLength.Medium`), never bare strings in code. Their string values travel in snapshots and saves, so never change an existing value. Values that arrive as text (storage, form fields) are checked against the enum before use.
+
 ## Deployment
 
 Profile `moviola-temp`, region `eu-west-3`, stages `dev` and `prod`, SST app name `lagira`. Domains `lagira.agp.cat` (prod) and `{stage}.lagira.agp.cat`. Nothing has been deployed or tested against AWS.

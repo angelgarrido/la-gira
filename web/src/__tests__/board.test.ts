@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { BOARD_SIZES, MAX_SETBACK, SURPRISES, VENUES, drawSurprise, generateBoard, shortcutFits, venueOf } from '../board'
-import type { BoardLength } from '../types'
+import { BoardLength } from '../types'
 import { seeded } from './helpers'
 
-const LENGTHS: BoardLength[] = ['short', 'medium', 'long']
+const LENGTHS = Object.values(BoardLength)
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1)
 
 describe('board generation', () => {
@@ -27,7 +27,7 @@ describe('board generation', () => {
 
 	it('always puts a setback in the last stretch and keeps shortcuts out of it', () => {
 		for (const seed of SEEDS) {
-			const board = generateBoard('medium', seeded(seed))
+			const board = generateBoard(BoardLength.Medium, seeded(seed))
 			const hot = board.slice(-6, -1)
 			expect(hot.some((square) => square.kind === 'back')).toBe(true)
 			expect(hot.some((square) => square.kind === 'shortcut')).toBe(false)
@@ -36,7 +36,7 @@ describe('board generation', () => {
 
 	it('always offers every kind of special square, and mostly plain ones', () => {
 		for (const seed of SEEDS) {
-			const kinds = generateBoard('medium', seeded(seed)).map((square) => square.kind)
+			const kinds = generateBoard(BoardLength.Medium, seeded(seed)).map((square) => square.kind)
 			for (const kind of ['forward', 'back', 'shortcut', 'swap', 'steal', 'bis', 'surprise'] as const) expect(kinds).toContain(kind)
 			expect(kinds.filter((kind) => kind === 'neutral').length).toBeGreaterThan(kinds.length * 0.35)
 		}
@@ -55,13 +55,13 @@ describe('board generation', () => {
 	})
 
 	it('builds a different board for a different seed', () => {
-		const kinds = (seed: number) => generateBoard('medium', seeded(seed)).map((square) => square.kind).join()
+		const kinds = (seed: number) => generateBoard(BoardLength.Medium, seeded(seed)).map((square) => square.kind).join()
 		expect(kinds(1)).not.toBe(kinds(2))
 	})
 })
 
 describe('the final venue', () => {
-	it.each(Object.keys(BOARD_SIZES) as BoardLength[])('ends a %s tour at one of the famous venues', (length) => {
+	it.each(LENGTHS)('ends a %s tour at one of the famous venues', (length) => {
 		const board = generateBoard(length, seeded(7))
 		const goal = board.at(-1)!
 		expect(goal.kind).toBe('goal')
@@ -71,13 +71,13 @@ describe('the final venue', () => {
 	})
 
 	it('changes from game to game', () => {
-		const venues = new Set(Array.from({ length: 40 }, (_, seed) => generateBoard('medium', seeded(seed + 1)).at(-1)!.venue))
+		const venues = new Set(Array.from({ length: 40 }, (_, seed) => generateBoard(BoardLength.Medium, seeded(seed + 1)).at(-1)!.venue))
 		expect(venues.size).toBeGreaterThan(3)
 	})
 
 	it('falls back to a plain stadium for a board without a venue', () => {
 		expect(venueOf([{ kind: 'start' }, { kind: 'goal' }])).toEqual({ name: 'Estadio', phrase: 'el estadio' })
-		const board = generateBoard('short', seeded(3))
+		const board = generateBoard(BoardLength.Short, seeded(3))
 		expect(venueOf(board)).toBe(VENUES[board.at(-1)!.venue!])
 	})
 

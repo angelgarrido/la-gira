@@ -8,7 +8,7 @@ import { Gira } from './engine'
 import { CATEGORY_NAMES, realMusic } from './music'
 import { type Channel, openChannel } from './realtime'
 import { playBlip, playClip } from './sound'
-import type { GiraOptions, GiraSnapshot, MusicProvider, PadMessage } from './types'
+import { BoardLength, type GiraOptions, type GiraSnapshot, MusicProvider, type PadMessage } from './types'
 import { createUi } from './ui'
 
 const app = document.getElementById('app')!
@@ -19,7 +19,7 @@ const PAD_HELLO_MS = 15000
 const PAD_TIMEOUT_MS = 40000
 const esc = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // Demo mode has one made-up list and no provider to choose
-const CATEGORIES: Partial<Record<MusicProvider, string[]>> = DEMO ? { deezer: ['Canciones de demostración'] } : CATEGORY_NAMES
+const CATEGORIES: Partial<Record<MusicProvider, string[]>> = DEMO ? { [MusicProvider.Deezer]: ['Canciones de demostración'] } : CATEGORY_NAMES
 
 function withParams(extra: Record<string, string>) {
 	const next = new URLSearchParams(DEMO ? { demo: '' } : {})
@@ -124,12 +124,17 @@ async function host(session: Session) {
 	addEventListener('beforeunload', (event) => { if (game.snap.phase !== 'lobby' && game.snap.phase !== 'end') event.preventDefault() })
 }
 
+// Saved options are plain text from storage: only known enum values get through
+const isProvider = (value: unknown): value is MusicProvider => Object.values(MusicProvider).includes(value as MusicProvider)
+const isLength = (value: unknown): value is BoardLength => Object.values(BoardLength).includes(value as BoardLength)
+
 function loadOptions(): Partial<GiraOptions> {
 	try {
 		const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Partial<GiraOptions>
 		// A provider or category saved in another mode may not exist in this one
-		const provider = saved.provider && CATEGORIES[saved.provider] ? saved.provider : 'deezer'
-		return { ...saved, provider, category: Math.min(saved.category ?? 0, (CATEGORIES[provider]?.length ?? 1) - 1) }
+		const provider = isProvider(saved.provider) && CATEGORIES[saved.provider] ? saved.provider : MusicProvider.Deezer
+		const length = isLength(saved.length) ? saved.length : BoardLength.Medium
+		return { provider, length, category: Math.min(saved.category ?? 0, (CATEGORIES[provider]?.length ?? 1) - 1) }
 	} catch {
 		return {}
 	}

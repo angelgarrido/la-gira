@@ -5,7 +5,7 @@ import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, 
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { gapLyrics, makeQuestion, recitalLines } from './quiz'
-import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
+import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, MusicProvider, BoardLength, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
 export const MIN_PLAYERS = 2
@@ -54,7 +54,7 @@ interface Performance {
 	mode: 'team' | 'all'
 }
 
-export const defaultOptions = (): GiraOptions => ({ provider: 'deezer', category: 0, length: 'medium' })
+export const defaultOptions = (): GiraOptions => ({ provider: MusicProvider.Deezer, category: 0, length: BoardLength.Medium })
 
 export class Gira {
 	readonly snap: GiraSnapshot

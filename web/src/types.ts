@@ -19,7 +19,12 @@ export interface Fx {
 
 export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
 export type GiraPhase = 'lobby' | 'loading' | 'wheel' | 'buzz' | 'act' | 'dice' | 'move' | 'end'
-export type BoardLength = 'short' | 'medium' | 'long'
+/** Board sizes the host can pick. The values travel in snapshots and saves, so they never change */
+export enum BoardLength {
+	Short = 'short',
+	Medium = 'medium',
+	Long = 'long',
+}
 
 export interface Track {
 	id: number
@@ -36,8 +41,11 @@ export interface Track {
 	provider?: MusicProvider
 }
 
-/** Where the real music comes from; the host picks it in the lobby */
-export type MusicProvider = 'deezer' | 'itunes'
+/** Where the real music comes from; the host picks it in the lobby. Values travel in snapshots and saves */
+export enum MusicProvider {
+	Deezer = 'deezer',
+	ITunes = 'itunes',
+}
 
 /** Everything the engine needs from the outside world about music */
 export interface MusicSource {

@@ -1,9 +1,9 @@
 // Board generation for La Gira. A new board every game, but always fair: the same mix of
 // squares, no two setbacks in a row, none right after the start, and a riskier stretch near
 // the goal. Pure: all randomness comes in through `random`.
-import type { BoardLength, Square, SquareKind } from './types'
+import { BoardLength, type Square, type SquareKind } from './types'
 
-export const BOARD_SIZES: Record<BoardLength, number> = { short: 20, medium: 30, long: 40 }
+export const BOARD_SIZES: Record<BoardLength, number> = { [BoardLength.Short]: 20, [BoardLength.Medium]: 30, [BoardLength.Long]: 40 }
 /** A setback never sends anyone back more than this (rule: punishments stay short) */
 export const MAX_SETBACK = 3
 const SAFE_START = 3

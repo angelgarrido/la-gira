@@ -2,7 +2,7 @@
 // host picks one in the lobby), and LRCLIB for lyrics. All are called straight from the browser,
 // so the pilot needs no backend: Deezer through JSONP (its API sends no CORS headers), iTunes and
 // LRCLIB through fetch.
-import type { MusicProvider, MusicSource, Track } from './types'
+import { MusicProvider, type MusicSource, type Track } from './types'
 
 /** Deezer editorial playlists, checked on 2026-12-26. `playlist` is the Deezer playlist id. */
 export const GIRA_CATEGORIES = [
@@ -35,8 +35,8 @@ export const ITUNES_CATEGORIES = [
 ]
 
 export const CATEGORY_NAMES: Record<MusicProvider, string[]> = {
-	deezer: GIRA_CATEGORIES.map((category) => category.name),
-	itunes: ITUNES_CATEGORIES.map((category) => category.name),
+	[MusicProvider.Deezer]: GIRA_CATEGORIES.map((category) => category.name),
+	[MusicProvider.ITunes]: ITUNES_CATEGORIES.map((category) => category.name),
 }
 
 const ITUNES_RSS = 'https://itunes.apple.com/es/rss/topsongs/limit=100'
@@ -72,7 +72,7 @@ export function fromItunesEntry(entry: any): Track | null {
 		preview,
 		year: /^\d{4}/.test(released) ? Number(released.slice(0, 4)) : undefined,
 		link: safeLink(entry.id?.label),
-		provider: 'itunes',
+		provider: MusicProvider.ITunes,
 	}
 }
 
@@ -110,7 +110,7 @@ function toTrack(raw: any): Track {
 		preview: raw.preview ?? '',
 		year: raw.release_date ? Number(String(raw.release_date).slice(0, 4)) : undefined,
 		link: safeLink(raw.link),
-		provider: 'deezer',
+		provider: MusicProvider.Deezer,
 	}
 }
 
@@ -143,9 +143,9 @@ async function itunesTracks(category: number): Promise<Track[]> {
 
 /** The music the real game uses: each track remembers its provider, so a fresh preview comes from the same place */
 export const realMusic: MusicSource = {
-	tracks: (category, provider) => (provider === 'itunes' ? itunesTracks(category) : deezer.tracks(category, provider)),
+	tracks: (category, provider) => (provider === MusicProvider.ITunes ? itunesTracks(category) : deezer.tracks(category, provider)),
 	// iTunes preview links don't expire, so there is nothing to refresh
-	resolve: (track) => (track.provider === 'itunes' ? Promise.resolve(track) : deezer.resolve(track)),
+	resolve: (track) => (track.provider === MusicProvider.ITunes ? Promise.resolve(track) : deezer.resolve(track)),
 	async lyrics(track) {
 		try {
 			const query = new URLSearchParams({ artist_name: track.artist, track_name: track.title })
