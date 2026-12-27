@@ -44,6 +44,9 @@ export function aliasKey(kind: EntityKind, artist: string, title?: string): stri
 }
 
 // Only parameters that never select a different page ("ref" sometimes does, so it stays)
+/** The pointer from a MusicBrainz id to our entity: looked up like an alias, so no index or scan is needed */
+export const mbidKey = (mbid: string) => `mbid#${mbid}`
+
 const TRACKING = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid|igshid)$/i
 
 /** One spelling per page: https, host without www, no fragment, no tracking, sorted parameters, no trailing slash. Null when it isn't a web URL. */
