@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FrameWatch, Look, Quality, SETTINGS, initialQuality } from '../tv3d/quality'
+import { FrameWatch, Look, Quality, SETTINGS, initialQuality, stepSharpness } from '../tv3d/quality'
 
 /** Feeds the watch one frame every `1000 / fps` ms for `seconds`, starting at `from`; returns the time reached */
 function run(watch: FrameWatch, fps: number, seconds: number, from = 0) {
@@ -82,5 +82,20 @@ describe('what each level draws', () => {
 	it('only high pays for real lights and shadows; the others use the cheap cartoon look', () => {
 		expect(SETTINGS[Quality.High]).toMatchObject({ look: Look.Rich, shadows: true })
 		for (const quality of [Quality.Medium, Quality.Low]) expect(SETTINGS[quality]).toMatchObject({ look: Look.Cartoon, shadows: false })
+	})
+})
+
+describe('sharpness chosen with the remote', () => {
+	it.each([
+		['one step sharper', 1, 1, 2, 1.25],
+		['one step softer', 1, -1, 2, 0.75],
+		['from a level between steps, the next step up', 0.7, 1, 2, 0.75],
+		['from a level between steps, the next step down', 0.7, -1, 2, 0.6],
+		['never past the pixels the screen really has', 1.5, 1, 1.5, 1.5],
+		['up to the real pixels of a 2x screen', 1.5, 1, 2, 2],
+		['never below the softest step', 0.5, -1, 2, 0.5],
+		['a 1x screen stops at 1', 1, 1, 1, 1],
+	])('%s', (_name, current, direction, devicePixels, expected) => {
+		expect(stepSharpness(current, direction as 1 | -1, devicePixels)).toBe(expected)
 	})
 })

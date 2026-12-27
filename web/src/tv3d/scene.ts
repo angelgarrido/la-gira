@@ -4,7 +4,7 @@
 // three.js. It shows the frame rate, the quality level and what the GPU says about itself.
 import * as THREE from 'three'
 import { routePoints } from '../route'
-import { FrameWatch, Look, QUALITY_LABELS, Quality, SETTINGS, initialQuality } from './quality'
+import { FrameWatch, Look, QUALITY_LABELS, Quality, SETTINGS, initialQuality, stepSharpness } from './quality'
 
 const SQUARES = 30
 /** Board units per route percent: the route is 0-100 wide, the board about 40 units */
@@ -117,8 +117,14 @@ export function startTvTest(root: HTMLElement) {
 	const caps = webglCaps()
 	if (!caps) return noWebgl(root)
 
-	// `&calidad=alta|media|baja` fixes a level from the start, to compare levels or bookmark one on a TV
-	const asked = { alta: Quality.High, media: Quality.Medium, baja: Quality.Low }[new URLSearchParams(location.search).get('calidad') ?? '']
+	// `&calidad=alta|media|baja` fixes a level from the start, to compare levels or bookmark one on a TV;
+	// `&escala=` fixes the drawing resolution and `&suavizado=si` smooths edges (set by the buttons too)
+	const params = new URLSearchParams(location.search)
+	const asked = { alta: Quality.High, media: Quality.Medium, baja: Quality.Low }[params.get('calidad') ?? '']
+	const devicePixels = window.devicePixelRatio || 1
+	const askedScale = Number(params.get('escala'))
+	let sharpness: number | undefined = askedScale > 0 ? Math.min(askedScale, Math.max(1, devicePixels)) : undefined
+	const smooth = params.get('suavizado') === 'si'
 	let chosen: Quality | 'auto' = asked ?? 'auto'
 	let watch = asked ? new FrameWatch(asked, false) : new FrameWatch(initialQuality(caps))
 
@@ -132,6 +138,11 @@ export function startTvTest(root: HTMLElement) {
 			<p class="tv3d-die">Dado: <b data-die>–</b></p>
 			<div class="tv3d-buttons">
 				${['auto', Quality.High, Quality.Medium, Quality.Low].map((q) => `<button class="ghost small" data-q="${q}">${q === 'auto' ? 'Automática' : QUALITY_LABELS[q as Quality]}</button>`).join('')}
+			</div>
+			<div class="tv3d-buttons">
+				<button class="ghost small" data-sharp="-1">Nitidez −</button>
+				<button class="ghost small" data-sharp="1">Nitidez +</button>
+				<button class="ghost small" data-smooth>Suavizado: ${smooth ? 'sí' : 'no'}</button>
 				<a href="./"><button class="ghost small">Volver</button></a>
 			</div>
 			<p class="muted">Mira si se mueve suave. Si la calidad baja sola, la tele va justa.</p>
@@ -140,8 +151,8 @@ export function startTvTest(root: HTMLElement) {
 	const canvas = root.querySelector<HTMLCanvasElement>('.tv3d-canvas')!
 	const show = (name: string, text: string) => (root.querySelector(`[data-${name}]`)!.textContent = text)
 
-	// No antialiasing: it multiplies the work per pixel, and pixels are what a TV can least afford
-	const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+	// Antialiasing only when asked: it can multiply the work per pixel, though on many TV chips it is almost free
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: smooth, powerPreference: 'high-performance' })
 	renderer.shadowMap.type = THREE.PCFSoftShadowMap
 	const scene = new THREE.Scene()
 	scene.background = new THREE.Color(0x0b0f18)
@@ -222,7 +233,7 @@ export function startTvTest(root: HTMLElement) {
 
 	function apply(quality: Quality) {
 		const settings = SETTINGS[quality]
-		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio))
+		renderer.setPixelRatio(drawingScale(quality))
 		renderer.shadowMap.enabled = settings.shadows
 		key.castShadow = settings.shadows
 		const rich = settings.look === Look.Rich
@@ -234,6 +245,18 @@ export function startTvTest(root: HTMLElement) {
 		resize()
 	}
 
+	function drawingScale(quality: Quality) {
+		return sharpness ?? Math.min(devicePixels, SETTINGS[quality].pixelRatio)
+	}
+
+	/** Keeps the choices in the address, so a reload (the smoothing button needs one) keeps them */
+	function remember(name: string, value: string | undefined) {
+		const next = new URLSearchParams(location.search)
+		if (value === undefined) next.delete(name)
+		else next.set(name, value)
+		history.replaceState(null, '', `${location.pathname}?${next}`.replace(/=(&|$)/g, '$1'))
+	}
+
 	function resize() {
 		const width = root.clientWidth || window.innerWidth
 		const height = root.clientHeight || window.innerHeight
@@ -241,15 +264,29 @@ export function startTvTest(root: HTMLElement) {
 		camera.aspect = width / height
 		camera.updateProjectionMatrix()
 		const buffer = renderer.getDrawingBufferSize(new THREE.Vector2())
-		show('size', `Pantalla ${width}×${height} · dibuja ${buffer.x}×${buffer.y}`)
+		show('size', `Página ${width}×${height} a ×${devicePixels} (${Math.round(width * devicePixels)}×${Math.round(height * devicePixels)} reales) · dibuja ${buffer.x}×${buffer.y}`)
 	}
 
 	root.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((button) => {
 		button.addEventListener('click', () => {
 			chosen = button.dataset.q as Quality | 'auto'
 			watch = chosen === 'auto' ? new FrameWatch(initialQuality(caps)) : new FrameWatch(chosen, false)
+			sharpness = undefined // a level brings its own resolution
+			remember('escala', undefined)
+			remember('calidad', chosen === 'auto' ? undefined : { [Quality.High]: 'alta', [Quality.Medium]: 'media', [Quality.Low]: 'baja' }[chosen])
 			apply(watch.quality)
 		})
+	})
+	root.querySelectorAll<HTMLButtonElement>('[data-sharp]').forEach((button) => {
+		button.addEventListener('click', () => {
+			sharpness = stepSharpness(drawingScale(watch.quality), Number(button.dataset.sharp) as 1 | -1, devicePixels)
+			remember('escala', String(sharpness))
+			apply(watch.quality)
+		})
+	})
+	root.querySelector<HTMLButtonElement>('[data-smooth]')!.addEventListener('click', () => {
+		remember('suavizado', smooth ? undefined : 'si')
+		location.reload() // a WebGL context can't turn antialiasing on or off once created
 	})
 	window.addEventListener('resize', resize)
 	root.querySelector<HTMLButtonElement>(`[data-q="${chosen}"]`)!.focus() // TV remotes move focus with the arrows

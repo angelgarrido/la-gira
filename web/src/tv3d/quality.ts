@@ -89,3 +89,17 @@ export class FrameWatch {
 		return this.quality
 	}
 }
+
+/** Drawing resolutions the remote steps through, in device pixels per CSS pixel */
+const SHARPNESS_STEPS = [0.5, 0.6, 0.75, 1, 1.25, 1.5, 2]
+
+/**
+ * The next drawing resolution, sharper (1) or softer (-1). Never past the pixels the screen really
+ * has: many TV browsers lay the page out at 960×540 and report 2 (or more) device pixels per CSS pixel.
+ */
+export function stepSharpness(current: number, direction: 1 | -1, devicePixels: number) {
+	const most = Math.max(1, devicePixels)
+	const steps = SHARPNESS_STEPS.filter((step) => step <= most)
+	const next = direction === 1 ? steps.find((step) => step > current) : [...steps].reverse().find((step) => step < current)
+	return next ?? (direction === 1 ? Math.min(current, steps.at(-1)!) : steps[0])
+}
