@@ -1,7 +1,7 @@
 // Copied from moviola web/src/realtime.ts (topic prefix, client id and the local-rooms flag adapted)
-// Canal en tiempo real de una sala. La pantalla publica el estado y escucha órdenes;
-// los mandos escuchan el estado y publican órdenes. En producción es MQTT sobre WebSocket
-// contra IoT Core (el token de sala va como contraseña); en demo, un BroadcastChannel entre pestañas.
+// A room's realtime channel. The screen publishes the state and listens for commands;
+// controllers listen to the state and publish commands. In production it is MQTT over WebSocket
+// to IoT Core (the room token is the password); in demo mode, a BroadcastChannel between tabs.
 import mqtt from 'mqtt'
 import { LOCAL_ROOMS, type Session } from './api'
 
@@ -44,12 +44,12 @@ function openMqttChannel(session: Session, listen: string, speak: string, onMess
 		password: session.token,
 		clientId: `lagira-${session.role}-${Math.random().toString(36).slice(2, 12)}`,
 		reconnectPeriod: 2000,
-		// Un mensaje atrasado no sirve: el estado se republica cada pocos segundos
+		// A late message is useless: the state is republished every few seconds
 		clean: true,
 	})
 	client.on('connect', () => {
 		client.subscribe(listen, { qos: 1 }, (error, granted) => {
-			// Un SUBACK con código ≥ 128 es un rechazo: sin esto estaríamos «conectados» sin recibir nada
+			// A SUBACK with a code ≥ 128 is a refusal: without this we would be «connected» and receive nothing
 			const refused = !!error || !!granted?.some((g) => g.qos >= 128)
 			onStatus(refused ? 'offline' : 'online')
 		})
@@ -58,7 +58,7 @@ function openMqttChannel(session: Session, listen: string, speak: string, onMess
 		try {
 			onMessage(JSON.parse(new TextDecoder().decode(payload)))
 		} catch {
-			// se ignora lo que no sea JSON
+			// anything that isn't JSON is ignored
 		}
 	})
 	client.on('close', () => onStatus('offline'))

@@ -1,5 +1,5 @@
 // Copied from moviola web/src/fx.ts
-// Efectos visuales que no forman parte del estado: confeti y reinicio de animaciones CSS.
+// Visual effects that are not part of the state: confetti and restarting CSS animations.
 export const MOTION = !matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const COLORS = ['#f6b93b', '#ff7a45', '#3ecf8e', '#eef2f7', '#e5484d', '#4da3ff']
@@ -35,7 +35,7 @@ export function confetti(amount: number, tint?: string) {
 	requestAnimationFrame(tick)
 }
 
-/** Vuelve a lanzar una animación CSS quitando y poniendo la clase */
+/** Restarts a CSS animation by removing and re-adding the class */
 export function replay(element: Element | null, className: string) {
 	if (!element) return
 	element.classList.remove(className)
