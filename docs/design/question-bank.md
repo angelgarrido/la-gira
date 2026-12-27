@@ -317,4 +317,4 @@ The list lives in code (one array) and on the admin page a site can be taken off
 3. ~~How many questions before an entity stops being queued?~~ 5 per song, 10 per record, 20 per artist, plus the exhausted mark.
 4. ~~Lyric passages~~ Accepted.
 5. Is the first list of sites good, and are there sites you read that are missing?
-6. Is 04:00 a good time for the nightly run, and what daily cap (entities per day) to start with? 200 would cost an estimated few tens of euros a month at the Opus price, to be confirmed by the 50-song run.
+6. Is 04:00 a good time for the nightly run, and what daily cap (entities per day) to start with? Reading pages dominates the cost: if an entity reads about 10 pages of about 5,000 tokens, that is about $0.20 per entity in input alone at the Opus price, so 50 entities a day would be about $10 a day. I'd start at 50 and set it from the 50-song run.
