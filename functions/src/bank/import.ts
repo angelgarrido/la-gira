@@ -3,19 +3,15 @@
 // Nothing here touches the table; resolving entities against it and writing is the store's job.
 import { normaliseText } from './keys.js'
 import { ArtistType, Difficulty, EntityKind, QuestionKind, RecordType, Topic } from './model.js'
+import { questionProblems } from './question-shape.js'
 
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 const MAX_ERRORS = 50
-const MAX_TEXT = 200
-const MAX_ANSWER = 80
-const MAX_OPTION = 80
 const MIN_YEAR = 1900
 const MAX_YEAR = 2100
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const TWO_LETTERS = /^[a-z]{2}$/
 const COUNTRY = /^[A-Z]{2}$/
-// Whole numbers, or a dot for decimals; no thousands separators, so "1,000" can't be read two ways
-const NUMBER = /^-?\d+(\.\d+)?$/
 
 export interface ImportedEntity {
 	ref: string
@@ -217,13 +213,11 @@ function readQuestion(line: Line, problem: (message: string) => void): ImportedQ
 	const lang = requiredString(line, 'lang', fail)
 	if (lang && !TWO_LETTERS.test(lang)) fail('"lang" must be a two-letter code')
 	const text = requiredString(line, 'text', fail)
-	if (text.length > MAX_TEXT) fail(`"text" is longer than ${MAX_TEXT} characters`)
 	const answer = requiredString(line, 'answer', fail)
-	if (answer.length > MAX_ANSWER) fail(`"answer" is longer than ${MAX_ANSWER} characters`)
 
 	const options = line.options === undefined ? [] : isStringList(line.options) ? line.options.map((option) => option.trim()) : null
 	if (!options) fail('"options" must be a list of texts')
-	else checkOptions(kind, answer, options, fail)
+	for (const message of questionProblems({ kind, text, answer, options: options ?? [] })) fail(message)
 
 	const question: ImportedQuestion = {
 		about, kind: kind as QuestionKind, lang, text, answer, options: options ?? [],
@@ -242,33 +236,6 @@ function readQuestion(line: Line, problem: (message: string) => void): ImportedQ
 	}
 	question.sources = readSources(line.sources, fail)
 	return ok ? question : null
-}
-
-function checkOptions(kind: QuestionKind | undefined, answer: string, options: string[], fail: (message: string) => void) {
-	if (options.some((option) => option.length > MAX_OPTION)) fail(`an option is longer than ${MAX_OPTION} characters`)
-	if (options.some((option) => !option)) fail('an option is empty')
-	if (options.some((option) => normaliseText(option) === normaliseText(answer))) fail('an option repeats the answer')
-	if (new Set(options.map(normaliseText)).size < options.length) fail('two options are the same')
-	switch (kind) {
-		case QuestionKind.Choice:
-			if (options.length !== 3) fail('a choice question needs exactly 3 wrong options')
-			break
-		case QuestionKind.Open:
-			// Three wrong options let the same question be shown as a choice
-			if (options.length !== 0 && options.length !== 3) fail('an open question takes no options or exactly 3 wrong ones')
-			break
-		case QuestionKind.Truths:
-			if (options.length !== 2) fail('a truths question needs exactly 2 true statements in "options" (the answer is the lie)')
-			break
-		case QuestionKind.Number:
-			if (!NUMBER.test(answer)) fail('a number question needs a number as its answer')
-			if (options.length) fail('a number question takes no options')
-			break
-		case QuestionKind.TrueFalse:
-			if (answer !== 'true' && answer !== 'false') fail('a true-false question needs "true" or "false" as its answer')
-			if (options.length) fail('a true-false question takes no options')
-			break
-	}
 }
 
 function readSources(value: unknown, fail: (message: string) => void): string[] {

@@ -138,6 +138,13 @@ describe('parseImport: refuses a bad file, with the line and the reason', () => 
 		expect(errors).toEqual([{ line: 1, message: '"mbid" must be a MusicBrainz id' }])
 	})
 
+	it('reports a text that is too long even when the kind or the options are also wrong', () => {
+		const errors = errorsOf(artist, { ...question, about: 'rosalia', kind: 'quiz', text: 'x'.repeat(201), options: 'a' })
+		expect(errors.map((error) => error.message)).toEqual(expect.arrayContaining([
+			expect.stringContaining('"kind" must be one of'), '"options" must be a list of texts', '"text" is longer than 200 characters',
+		]))
+	})
+
 	it('keeps the ref errors that come after parse errors, up to the cap', () => {
 		const errors = errorsOf('{oops', { ...question, about: 'nobody' })
 		expect(errors).toEqual([{ line: 1, message: 'not valid JSON' }, { line: 2, message: 'ref "nobody" is not defined' }])
