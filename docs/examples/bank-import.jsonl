@@ -1,0 +1,7 @@
+{"v":1,"type":"meta","source":"example file in the repo","model":"written by hand"}
+{"v":1,"type":"artist","ref":"queen","name":"Queen","country":"GB","artistType":"group","members":["Freddie Mercury","Brian May","Roger Taylor","John Deacon"],"lang":"en"}
+{"v":1,"type":"record","ref":"queen/a-night-at-the-opera","name":"A Night at the Opera","artists":["queen"],"year":1975,"recordType":"album","tracks":12}
+{"v":1,"type":"song","ref":"queen/bohemian-rhapsody","name":"Bohemian Rhapsody","artists":["queen"],"records":["queen/a-night-at-the-opera"],"year":1975,"lang":"en"}
+{"v":1,"type":"question","about":"queen/bohemian-rhapsody","kind":"choice","lang":"es","text":"¿Quién compuso «Bohemian Rhapsody»?","answer":"Freddie Mercury","options":["Brian May","Roger Taylor","John Deacon"],"topic":"story","difficulty":"easy","refersTo":"1975","sources":["https://es.wikipedia.org/wiki/Bohemian_Rhapsody"]}
+{"v":1,"type":"question","about":"queen/a-night-at-the-opera","kind":"number","lang":"es","text":"¿En qué año salió «A Night at the Opera»?","answer":"1975","topic":"record","difficulty":"medium","sources":["https://es.wikipedia.org/wiki/A_Night_at_the_Opera"]}
+{"v":1,"type":"question","about":"queen","kind":"true-false","lang":"es","text":"Brian May es doctor en astrofísica.","answer":"true","topic":"trivia","difficulty":"medium","sources":["https://es.wikipedia.org/wiki/Brian_May"]}

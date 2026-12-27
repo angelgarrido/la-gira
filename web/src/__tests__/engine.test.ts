@@ -341,11 +341,13 @@ describe('acting minigames', () => {
 		expect(s.act!.actor).toBe(actor)
 	})
 
-	it('nobody acts twice before everyone has acted once', async () => {
-		const { game, s } = await newGame(4)
+	// Several seeds: with one, the teams can fall so that the bug stays hidden
+	it.each([4, 5, 6, 8].flatMap((players) => [11, 1, 2, 3, 4, 5, 6, 7].map((seed) => [players, seed])))('nobody acts twice before everyone has acted once (%i players, seed %i)', async (players, seed) => {
+		const { game, s } = await newGame(players, demoMusic, seed)
 		const actors: number[] = []
-		for (const id of ['tararea', 'mimica'] as const) {
-			await play(game, id)
+		// Each acting round has two performances; play until everyone should have acted once
+		for (let round = 0; round < Math.ceil(players / 2); round++) {
+			await play(game, round % 2 ? 'mimica' : 'tararea')
 			for (let item = 0; item < 2; item++) {
 				actors.push(s.act!.actor)
 				await game.command(s.act!.actor, { a: 'start' })
@@ -353,7 +355,8 @@ describe('acting minigames', () => {
 				await game.command(SCREEN, { a: 'next' })
 			}
 		}
-		expect([...actors].sort()).toEqual([0, 1, 2, 3])
+		const firstRound = actors.slice(0, players)
+		expect(new Set(firstRound).size).toBe(players)
 	})
 
 	it('recítala gives the actor lines to read, or becomes humming when the song has no lyrics', async () => {
@@ -467,6 +470,56 @@ describe('board squares', () => {
 		expect(pos[0]).toBeLessThanOrEqual(10 + DICE.normal[1])
 	})
 
+	/** A random source that returns the given values in turn, then 0 */
+	const sequence = (...values: number[]) => () => values.shift() ?? 0
+
+	/** Lands player 0 on a surprise whose draw is forced by `randoms` */
+	async function landOnSurprise(randoms: number[], positions: number[], size = 30) {
+		const { game, clock, s } = await newGame(positions.length)
+		;(game as any).deps.random = sequence(...randoms)
+		s.board = plain(size)
+		s.board[positions[0] + 5] = { kind: 'surprise' }
+		s.players.forEach((p, i) => { p.pos = positions[i] })
+		s.phase = 'dice'
+		s.dice = [{ player: 0, min: 5, max: 5, value: 5 }]
+		const moving = (game as any).move()
+		await clock.advance(5000)
+		await moving
+		return { s, pos: s.players.map((p) => p.pos), log: s.move!.log.map((line) => line.text) }
+	}
+
+	// Player 0 is not last, lands on square 17 and the draw picks each effect in turn
+	it.each([
+		['a push', 0, [20, 20, 5], '¡Sorpresa! Era un empujón.'],
+		['a setback', 1, [14, 20, 5], '¡Sorpresa! Era un pinchazo.'],
+		['a shortcut', 2, [21, 20, 5], '¡Sorpresa! Era un atajo.'],
+		['a bis', 3, [23, 20, 5], '¡Sorpresa! Era un bis.'],
+		['a swap', 4, [20, 17, 5], '¡Sorpresa! Era un cambio de camerino.'],
+		['a steal', 5, [19, 18, 5], '¡Sorpresa! Era un robo.'],
+	] as const)('a surprise that turns out to be %s is revealed and applied', async (_name, index, expected, reveal) => {
+		const { s, pos, log } = await landOnSurprise([(index + 0.5) / 6, 0.999, 0], [12, 20, 5])
+		expect(log[1]).toBe(reveal)
+		expect(pos).toEqual(expected)
+		// The square keeps its secret for the next player
+		expect(s.board[17]).toEqual({ kind: 'surprise' })
+	})
+
+	// Tied for last counts as last, as everywhere else in the game (e.g. everyone at the start)
+	it.each([[[2, 12, 12]], [[2, 2, 12]], [[0, 0, 0]]])('a surprise never sets back the player in last place (positions %j)', async (positions) => {
+		for (let k = 0; k < 20; k++) {
+			const { pos, log } = await landOnSurprise([k / 20, 0.999, 0], positions)
+			expect(log[1]).not.toBe('¡Sorpresa! Era un pinchazo.')
+			expect(pos[0]).toBeGreaterThanOrEqual(positions[0] + 5)
+		}
+	})
+
+	it('a surprise in the last stretch is never a shortcut', async () => {
+		for (let k = 0; k < 20; k++) {
+			const { log } = await landOnSurprise([k / 20, 0.999, 0], [20, 12, 12])
+			expect(log[1]).not.toBe('¡Sorpresa! Era un atajo.')
+		}
+	})
+
 	it('nobody moves past the goal', async () => {
 		const { pos } = await land({ kind: 'neutral' }, 8, [25, 3], 30)
 		expect(pos[0]).toBe(29)
@@ -529,5 +582,139 @@ describe('the final encore', () => {
 		expect(s.players.every((p) => p.pos === 0)).toBe(true)
 		game.backToLobby()
 		expect(s.phase).toBe('lobby')
+	})
+})
+
+describe('saving and restoring the game', () => {
+	/** What a reload does to a save: it goes through JSON and comes back with fresh deps */
+	function reload(game: Gira, seed = 99) {
+		const clock = manualClock()
+		const snapshots: GiraSnapshot[] = []
+		const saved = JSON.parse(JSON.stringify(game.save()))
+		const restored = Gira.restore({ music: demoMusic, sleep: clock.sleep, now: clock.now, random: seeded(seed), onChange: (s) => snapshots.push(s) }, saved)
+		return { restored: restored!, clock, snapshots }
+	}
+
+	it('a restored game carries on where it was, with the answer still secret', async () => {
+		const { game, s } = await newGame(3)
+		await play(game, 'fragmento')
+		await answer(game, 1, true)
+		const { restored, snapshots } = reload(game)
+		expect(snapshots).toHaveLength(0) // restoring announces nothing by itself
+		expect(restored.snap.phase).toBe('buzz')
+		expect(restored.snap.players.map((p) => p.points)).toEqual(s.players.map((p) => p.points))
+		expect(restored.snap.mini).toEqual(s.mini)
+		expect(restored.snap.board).toEqual(s.board)
+		expect(secretAnswer(restored)).toEqual(secretAnswer(game))
+		// Ahead of anything the pads saw, even if the page died before its last change was saved
+		expect(restored.snap.v).toBeGreaterThan(s.v + 100)
+		// It keeps playing: the next item comes up and is announced with a newer version
+		await restored.command(SCREEN, { a: 'next' })
+		expect(restored.snap.mini!.item).toBe(s.mini!.item + 1)
+		expect(snapshots.at(-1)!.v).toBeGreaterThan(s.v)
+	})
+
+	it('two players who reached the goal still play their final encore after a reload', async () => {
+		const { game, clock, s } = await newGame(3)
+		s.board = Array.from({ length: 30 }, (_, i) => ({ kind: i === 0 ? 'start' : i === 29 ? 'goal' : 'neutral' }) as Square)
+		s.players.forEach((p, i) => { p.pos = [27, 27, 0][i] })
+		s.phase = 'dice'
+		s.dice = [{ player: 0, min: 6, max: 6 }, { player: 1, min: 6, max: 6 }, { player: 2, min: 1, max: 1 }]
+		await game.command(SCREEN, { a: 'rollAll' })
+		await clock.advance(10_000)
+		expect(s.move!.done).toBe(true)
+		const { restored } = reload(game)
+		await restored.command(SCREEN, { a: 'next' })
+		expect(restored.snap.phase).toBe('buzz')
+		expect([0, 1]).toContain(restored.snap.buzz!.bis)
+		expect((restored as any).finishers).toHaveLength(1)
+	})
+
+	it('a reload while the next item is loading goes back to the item before, so nothing is skipped', async () => {
+		let game!: Gira
+		let capture = false
+		let midStep: unknown
+		const music: MusicSource = { ...demoMusic, resolve: async (track) => {
+			if (capture && !midStep) midStep = JSON.parse(JSON.stringify(game.save()))
+			return track
+		} }
+		;({ game } = await newGame(4, music))
+		await play(game, 'tararea')
+		const s = game.snap
+		await game.command(s.act!.actor, { a: 'start' })
+		await game.command(s.act!.actor, { a: 'got' })
+		capture = true
+		await game.command(SCREEN, { a: 'next' })
+		const secondActor = s.act!.actor
+		const restored = Gira.restore({ music: demoMusic, sleep: async () => {}, now: () => 0, random: seeded(5), onChange: () => {} }, midStep)!
+		expect(restored.snap.mini!.item).toBe(1)
+		expect(restored.snap.act!.state).toBe('done')
+		await restored.command(SCREEN, { a: 'next' })
+		expect(restored.snap.mini!.item).toBe(2)
+		expect(restored.snap.act!.actor).toBe(secondActor)
+	})
+
+	it('remembers who has already performed', async () => {
+		const { game, s } = await newGame(4)
+		await play(game, 'tararea')
+		const first = s.act!.actor
+		const { restored } = reload(game)
+		expect((restored as any).acted.get(first)).toBe(1)
+	})
+
+	it('a performance that was running starts again from the beginning', async () => {
+		const { game, s } = await newGame(3)
+		await play(game, 'tararea')
+		await game.command(s.act!.actor, { a: 'start' })
+		const { restored } = reload(game)
+		expect(restored.snap.act!.state).toBe('ready')
+		expect(restored.snap.act!.endsAt).toBeUndefined()
+		expect(restored.snap.act!.actor).toBe(s.act!.actor)
+	})
+
+	it('a reload in the middle of the moves replays them from the rolled dice, without moving anyone twice', async () => {
+		const { game, clock, s } = await newGame(3)
+		s.board = Array.from({ length: 30 }, (_, i) => ({ kind: i === 0 ? 'start' : i === 29 ? 'goal' : 'neutral' }) as Square)
+		s.players.forEach((p, i) => { p.pos = [3, 6, 9][i] })
+		s.phase = 'dice'
+		s.dice = [{ player: 0, min: 4, max: 4 }, { player: 1, min: 2, max: 2 }, { player: 2, min: 1, max: 1 }]
+		await game.command(SCREEN, { a: 'rollAll' })
+		await clock.advance(2500) // only the first token has moved
+		expect(s.players.map((p) => p.pos)).toEqual([8, 6, 9])
+		const { restored, clock: after } = reload(game)
+		expect(restored.snap.players.map((p) => p.pos)).toEqual([3, 6, 9])
+		await after.advance(10_000)
+		// Each lands on a plain square; whoever is last at that moment gets +1 (players 0, then 1)
+		expect(restored.snap.players.map((p) => p.pos)).toEqual([8, 9, 10])
+		expect(restored.snap.move!.done).toBe(true)
+	})
+
+	it.each(['lobby', 'loading'] as const)('a reload while in the %s goes back to the lobby with the same players', async (phase) => {
+		const game = new Gira({ music: demoMusic, sleep: async () => {}, now: () => 0, random: seeded(2), onChange: () => {} }, 'TEST1')
+		game.renamePlayer(0, 'Lola')
+		game.snap.phase = phase
+		const { restored } = reload(game)
+		expect(restored.snap.phase).toBe('lobby')
+		expect(restored.snap.players[0].name).toBe('Lola')
+	})
+
+	it('does not replay the effects that were showing', async () => {
+		const { game } = await newGame(3)
+		await play(game, 'fragmento')
+		await answer(game, 1, true)
+		;(game as any).pendingFx = []
+		game.snap.fx = [{ id: 1, kind: 'score', player: 1, text: '+3' }]
+		const { restored } = reload(game)
+		expect(restored.snap.fx).toBeUndefined()
+	})
+
+	it.each([
+		['nothing', null],
+		['another kind of save', { format: 1, snap: { game: 'moviola' } }],
+		['an older format', { format: 0, snap: { game: 'gira' } }],
+		['a broken save', 'not a save'],
+		['a save with its pieces missing', { format: 1, snap: { game: 'gira' } }],
+	])('refuses %s', (_name, data) => {
+		expect(Gira.restore({ music: demoMusic, sleep: async () => {}, now: () => 0, random: seeded(2), onChange: () => {} }, data)).toBeNull()
 	})
 })

@@ -1,11 +1,11 @@
 // La Gira's engine. Only the host screen runs it: it takes commands (from its own buttons or
 // from the pads), changes the state and announces every change with a snapshot that all
 // devices draw. It never touches the DOM or the network: everything comes in through `Deps`.
-import { BOARD_SIZES, generateBoard, venueOf } from './board'
+import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, venueOf } from './board'
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { gapLyrics, makeQuestion, recitalLines } from './quiz'
-import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Tone, type Track } from './types'
+import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
 export const MIN_PLAYERS = 2
@@ -22,6 +22,15 @@ export const DICE = { best: [3, 8], normal: [1, 6], worst: [1, 4] } as const
 export const CHOOSER_EVERY = 3
 export const STEAL_STEPS = 2
 export const BIS_PENALTY = 3
+/** How the log announces what a surprise square turned out to be */
+const SURPRISE_REVEAL: Record<Surprise, string> = {
+	forward: 'Era un empujón.',
+	back: 'Era un pinchazo.',
+	shortcut: 'Era un atajo.',
+	bis: 'Era un bis.',
+	swap: 'Era un cambio de camerino.',
+	steal: 'Era un robo.',
+}
 // Long enough for the dice to be seen and for one token to hop to its square before the next one starts
 const MOVE_PAUSE_MS = 2200
 const TEAM_MIN_PLAYERS = 4
@@ -47,6 +56,28 @@ interface Performance {
 
 export const defaultOptions = (): GiraOptions => ({ category: 0, length: 'medium' })
 
+/** Bump whenever `SavedGira` changes shape, so an older save is dropped instead of misread */
+export const SAVE_FORMAT = 1
+/** What a reloaded host screen needs to carry on: the snapshot plus the engine's private state */
+export interface SavedGira {
+	format: number
+	snap: GiraSnapshot
+	pool: Track[]
+	deck: Track[]
+	known: Track[]
+	answer: Answer | null
+	plan: Performance[]
+	acted: [number, number][]
+	lastMini?: MiniId
+	finishers: number[]
+	fxId: number
+}
+/**
+ * A restored game jumps its version and effect ids this far ahead: if the page died without a
+ * last save, the pads may have seen newer ones, and they drop anything older than what they saw
+ */
+const RESTORE_JUMP = 10_000
+
 export class Gira {
 	readonly snap: GiraSnapshot
 	private pool: Track[] = []
@@ -63,11 +94,78 @@ export class Gira {
 	private epoch = 0
 	private fxId = 0
 	private pendingFx: Fx[] = []
+	/** The whole state at the start of a step that waits (loading an item, moving the tokens) */
+	private checkpoint: SavedGira | null = null
 
-	constructor(private readonly deps: Deps, room: string) {
+	constructor(private readonly deps: Deps, room: string, saved?: SavedGira) {
+		if (saved) {
+			this.snap = saved.snap
+			this.load(saved)
+			return
+		}
 		this.snap = { game: 'gira', v: 0, room, clock: 0, phase: 'lobby', opts: defaultOptions(), players: [], board: [], round: 0 }
 		this.addPlayer()
 		this.addPlayer()
+	}
+
+	// ── Saving and restoring (a reload of the host screen) ──────────────────────
+
+	/**
+	 * Everything a reload needs. A step half done (an item loading, tokens half moved) can't be
+	 * resumed where it stopped, so a save taken during one goes back to the start of that step.
+	 */
+	save(): SavedGira {
+		if (!this.checkpoint) return this.capture()
+		const saved = structuredClone(this.checkpoint)
+		Object.assign(saved, { fxId: this.fxId })
+		saved.snap.v = this.snap.v
+		return saved
+	}
+
+	private capture(): SavedGira {
+		return structuredClone({
+			format: SAVE_FORMAT, snap: this.snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer,
+			plan: this.plan, acted: [...this.acted], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
+		})
+	}
+
+	/** Runs a step that waits, keeping a checkpoint for saves taken while it runs (nested steps share it) */
+	private async step(run: () => Promise<void>) {
+		const outer = !this.checkpoint
+		if (outer) this.checkpoint = this.capture()
+		try {
+			await run()
+		} finally {
+			if (outer) this.checkpoint = null
+		}
+	}
+
+	/** A game from a save, or null when the data is not a save this version can read */
+	static restore(deps: Deps, data: unknown): Gira | null {
+		const saved = data as Partial<SavedGira> | null
+		if (!saved || typeof saved !== 'object' || saved.format !== SAVE_FORMAT || saved.snap?.game !== 'gira') return null
+		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.finishers]
+		if (!lists.every(Array.isArray) || typeof saved.snap.room !== 'string') return null
+		return new Gira(deps, saved.snap.room, saved as SavedGira)
+	}
+
+	private load(saved: SavedGira) {
+		this.pool = saved.pool
+		this.deck = saved.deck
+		this.known = saved.known
+		this.answer = saved.answer
+		this.plan = saved.plan
+		this.acted = new Map(saved.acted)
+		this.lastMini = saved.lastMini
+		this.finishers = saved.finishers
+		this.fxId = saved.fxId + RESTORE_JUMP
+		const s = this.snap
+		s.v += RESTORE_JUMP
+		s.fx = undefined // they were already shown before the reload
+		// Whatever was waiting on a timer or a download before the reload starts again
+		if (s.phase === 'loading') s.phase = 'lobby'
+		if (s.act?.state === 'running') Object.assign(s.act, { state: 'ready', endsAt: undefined, strokes: [] })
+		if (s.phase === 'dice' && s.dice?.length && s.dice.every((roll) => roll.value !== undefined)) void this.move()
 	}
 
 	// ── Lobby ───────────────────────────────────────────────────────────────────
@@ -189,7 +287,11 @@ export class Gira {
 		if (cmd.a === 'go' && mini.id) return this.startMini(mini.id)
 	}
 
-	private async startMini(id: MiniId) {
+	private startMini(id: MiniId) {
+		return this.step(() => this.runMini(id))
+	}
+
+	private async runMini(id: MiniId) {
 		const s = this.snap
 		this.lastMini = id
 		for (const player of s.players) player.points = 0
@@ -198,7 +300,11 @@ export class Gira {
 		await this.nextItem()
 	}
 
-	private async nextItem() {
+	private nextItem() {
+		return this.step(() => this.runItem())
+	}
+
+	private async runItem() {
 		const s = this.snap
 		const mini = s.mini!
 		this.epoch++
@@ -345,15 +451,16 @@ export class Gira {
 	/** Teams are made on the spot: two teams with one performance each, or one against all */
 	private planPerformances(id: MiniId): Performance[] {
 		const ids = shuffle(this.snap.players.map((p) => p.id), this.deps.random)
-		if (id !== 'dibuja' && ids.length >= TEAM_MIN_PLAYERS) {
-			const half = Math.ceil(ids.length / 2)
-			return [ids.slice(0, half), ids.slice(half)].map((team, i, teams) => {
-				const actor = this.pickActor(team)
-				return { actor, guessers: team.filter((p) => p !== actor), rivals: teams[1 - i], mode: 'team' as const }
-			})
-		}
+		// Performers are picked from everyone before the teams exist: picking inside random teams
+		// could leave only players who already acted to choose from
 		const first = this.pickActor(ids)
 		const second = this.pickActor(ids.filter((p) => p !== first))
+		if (id !== 'dibuja' && ids.length >= TEAM_MIN_PLAYERS) {
+			const rest = ids.filter((p) => p !== first && p !== second)
+			const half = Math.ceil(ids.length / 2) - 1
+			const teams = [[first, ...rest.slice(0, half)], [second, ...rest.slice(half)]]
+			return teams.map((team, i) => ({ actor: team[0], guessers: team.slice(1), rivals: teams[1 - i], mode: 'team' as const }))
+		}
 		return [first, second].map((actor) => ({ actor, guessers: ids.filter((p) => p !== actor), rivals: [], mode: 'all' as const }))
 	}
 
@@ -511,7 +618,11 @@ export class Gira {
 		if (dice.every((roll) => roll.value !== undefined)) void this.move()
 	}
 
-	private async move() {
+	private move() {
+		return this.step(() => this.runMove())
+	}
+
+	private async runMove() {
 		const s = this.snap
 		s.phase = 'move'
 		s.move = { log: [], done: false }
@@ -530,16 +641,39 @@ export class Gira {
 
 	private movePlayer(player: Player, steps: number) {
 		const s = this.snap
-		const goal = s.board.length - 1
 		const wasLast = s.players.every((other) => other === player || other.pos > player.pos)
-		const advance = (n: number) => { player.pos = Math.max(0, Math.min(goal, player.pos + n)) }
-		const log = (text: string, tone: Tone = 'info') => s.move!.log.push({ text, tone })
+		// Tied for last counts too: a surprise never sets back anyone at the back of the tour
+		const atBack = s.players.every((other) => other === player || other.pos >= player.pos)
+		this.advance(player, steps)
+		this.log(`${player.name} saca un ${steps} y llega a la casilla ${player.pos}.`)
+		this.applySquare(player, s.board[player.pos], wasLast, atBack)
+		if (player.pos >= s.board.length - 1 && !this.finishers.includes(player.id)) this.finishers.push(player.id)
+	}
 
-		advance(steps)
-		log(`${player.name} saca un ${steps} y llega a la casilla ${player.pos}.`)
-		const square = s.board[player.pos]
+	/** Moves a player along the board, never before the start nor past the goal */
+	private advance(player: Player, steps: number) {
+		player.pos = Math.max(0, Math.min(this.snap.board.length - 1, player.pos + steps))
+	}
+
+	private log(text: string, tone: Tone = 'info') {
+		this.snap.move!.log.push({ text, tone })
+	}
+
+	private applySquare(player: Player, square: Square, wasLast: boolean, atBack: boolean) {
+		const advance = (n: number) => this.advance(player, n)
+		const log = (text: string, tone?: Tone) => this.log(text, tone)
 		const leader = this.leaderOtherThan(player)
 		switch (square.kind) {
+			case 'surprise': {
+				// Drawn only now, so the effect is never in a snapshot before it happens
+				const where = { isLast: atBack, shortcutFits: shortcutFits(player.pos, this.snap.board.length) }
+				const effect = drawSurprise(this.deps.random, where)
+				log(`¡Sorpresa! ${SURPRISE_REVEAL[effect.kind as Surprise]}`)
+				// Shortcuts, bis, swaps and steals show their own stamp; pushes and setbacks have none
+				if (effect.kind === 'forward' || effect.kind === 'back') this.fx('stamp', player.id, '¡Sorpresa!')
+				this.applySquare(player, effect, wasLast, atBack)
+				break
+			}
 			case 'forward':
 				advance(square.steps!)
 				log(`Empujón del público: +${square.steps}.`, 'good')
@@ -580,11 +714,14 @@ export class Gira {
 				if (wasLast) { advance(1); log('Ánimo para el último: +1.', 'good') }
 				break
 		}
-		if (player.pos >= goal && !this.finishers.includes(player.id)) this.finishers.push(player.id)
 	}
 
 	/** After the board has moved: someone at the goal plays the final encore, or a new round starts */
-	private async afterMove() {
+	private afterMove() {
+		return this.step(() => this.runAfterMove())
+	}
+
+	private async runAfterMove() {
 		const s = this.snap
 		const goal = s.board.length - 1
 		// A failed encore sends its player back, so check who is still standing on the goal
