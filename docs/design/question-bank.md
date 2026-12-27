@@ -35,7 +35,7 @@ This is the first feature that needs storage (accepted by the owner on 2026-12-2
 | --- | --- |
 | `pk` | `song#<normalised artist>|<normalised title>` (lowercase, no accents or punctuation, "feat." removed) |
 | `sk` | `q#<id>` |
-| attributes | `kind` (`trivia`, `truths`), `text`, `answer`, `options` (for two truths and a lie), `source` (URL it was checked against), `model`, `createdAt`, `likes`, `dislikes`, `wrong` |
+| attributes | `kind` (`trivia`, `truths`), `lang` (the language the question is written in, ISO 639-1, `es` for now), `text`, `answer`, `options` (for two truths and a lie), `source` (URL it was checked against), `model`, `createdAt`, `likes`, `dislikes`, `wrong` |
 
 Votes use `UpdateItem ADD`, so they are atomic without reading first.
 
@@ -58,7 +58,7 @@ Prices from the Anthropic model list cached on 2026-10-06; check them before bui
 
 \* Rough: 5 batch requests of about 3k input and 6k output tokens each.
 
-Opus 5.5 is the default because a wrong trivia answer is the worst failure here (the group trusts the reveal). Haiku 5.5 is 40× cheaper; whether its facts hold up is something to measure with a sample before choosing. The choice is the owner's. A song is generated once, so the cost is per new song, not per game.
+**Opus 5.5 chosen by the owner on 2026-12-27.** It was the default because a wrong trivia answer is the worst failure here (the group trusts the reveal). Haiku 5.5 is 40× cheaper; whether its facts hold up is something to measure with a sample before choosing. The choice is the owner's. A song is generated once, so the cost is per new song, not per game.
 
 Guards: only host tokens can trigger generation; at most 100 songs per call; a daily cap on generated songs, counted in the same table; the API key is an SST secret (`SecretAnthropicKey`) that only the generation Lambda links.
 
@@ -72,6 +72,6 @@ Guards: only host tokens can trigger generation; at most 100 songs per call; a d
 
 1. ~~Accept option 1 (open data, no Deezer content to the LLM)?~~ Accepted.
 2. ~~Accept a DynamoDB table as the one exception to "no database"?~~ Accepted on 2026-12-27.
-3. Opus 5.5 or Haiku 5.5, or measure both on 50 songs first?
+3. ~~Opus 5.5 or Haiku 5.5, or measure both on 50 songs first?~~ Opus 5.5, and every question stores its language (`lang`).
 4. Should 👍 / 👎 appear after every question, or only now and then, so the game keeps its pace?
 5. Which news or gossip sites go on the allowed list?
