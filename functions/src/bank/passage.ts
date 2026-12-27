@@ -23,7 +23,10 @@ export enum GapKind {
 export type Gap = { kind: GapKind.Words; line: number; words: [number, number] } | { kind: GapKind.Line; line: number }
 
 export interface Candidate {
-	/** Index in the original lyrics of the passage's first line */
+	/**
+	 * Index in the original lyrics of the passage's first line. Not a range: blank lines, tags
+	 * and fillers inside the passage were skipped, so `start + lines.length` is not its end.
+	 */
 	start: number
 	lines: string[]
 	/** Times the passage appears in the song; 1 for the opening stanza */
@@ -68,7 +71,10 @@ function cleanLines(lyrics: string[]): Line[] {
 function repeatedBlocks(lines: Line[], length: number): Map<string, number[]> {
 	const starts = new Map<string, number[]>()
 	for (let i = 0; i + length <= lines.length; i++) {
-		const key = lines.slice(i, i + length).map((line) => line.key).join('\n')
+		const block = lines.slice(i, i + length)
+		// A passage stays inside one stanza: across a blank line it would join two different parts
+		if (block.slice(1).some((line) => line.opensStanza)) continue
+		const key = block.map((line) => line.key).join('\n')
 		const found = starts.get(key) ?? []
 		if (!found.length || i >= found[found.length - 1] + length) found.push(i)
 		starts.set(key, found)
@@ -87,8 +93,9 @@ export function findCandidates(lyrics: string[]): Candidate[] {
 			if (starts.length >= 2) repeated.push({ first: starts[0], length, repeats: starts.length })
 		}
 	}
-	// The most repeated first; between equals, the longer one, then the earlier one
-	repeated.sort((a, b) => b.repeats - a.repeats || b.length - a.length || a.first - b.first)
+	// The longest repeated block first: a chorus beats a hook that repeats inside it, which would
+	// count more repeats. Between equals, the more repeated one, then the earlier one.
+	repeated.sort((a, b) => b.length - a.length || b.repeats - a.repeats || a.first - b.first)
 
 	const chosen: { candidate: Candidate; keys: string[] }[] = []
 	for (const block of repeated) {
@@ -103,7 +110,7 @@ export function findCandidates(lyrics: string[]): Candidate[] {
 
 	const opening = openingStanza(lines)
 	const insideChosen = (key: string) => chosen.some((other) => other.keys.includes(key))
-	if (opening.length >= MIN_PASSAGE_LINES && !insideChosen(opening[0].key)) {
+	if (opening.length >= MIN_PASSAGE_LINES && !opening.some((line) => insideChosen(line.key))) {
 		chosen.push({ candidate: { start: opening[0].at, lines: opening.map((line) => line.text), repeats: 1 }, keys: opening.map((line) => line.key) })
 	}
 	return chosen.map(({ candidate }) => candidate)
@@ -123,7 +130,8 @@ function openingStanza(lines: Line[]): Line[] {
 export type ChoiceResult = { ok: true; passage: Passage } | { ok: false; error: string }
 
 const isIndex = (value: unknown, length: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < length
-const words = (line: string) => line.split(' ')
+/** The words of a passage line, numbered as the gaps count them; the prompt must number them the same way */
+export const passageWords = (line: string) => line.split(' ')
 
 /** Checks the LLM's choice ({ candidate, gap }) against the candidates it was given */
 export function applyChoice(candidates: Candidate[], choice: unknown): ChoiceResult {
@@ -141,7 +149,7 @@ export function applyChoice(candidates: Candidate[], choice: unknown): ChoiceRes
 
 	if (!Array.isArray(gap.words) || gap.words.length !== 2) return fail('a words gap hides exactly two words')
 	if (gap.words[0] === gap.words[1]) return fail('a words gap hides two different words')
-	const tokens = words(candidate.lines[line])
+	const tokens = passageWords(candidate.lines[line])
 	for (const word of gap.words) {
 		if (!isIndex(word, tokens.length)) return fail(`no word ${String(word)} in line ${line}`)
 		if (letters(tokens[word]) < MIN_GAP_LETTERS) return fail(`word ${word} in line ${line} is too short to guess`)
@@ -158,6 +166,6 @@ export function gappedLines({ lines, gap }: Passage): string[] {
 	return lines.map((line, i) => {
 		if (i !== gap.line) return line
 		if (gap.kind === GapKind.Line) return hide(line)
-		return words(line).map((word, w) => (gap.words.includes(w) ? hide(word) : word)).join(' ')
+		return passageWords(line).map((word, w) => (gap.words.includes(w) ? hide(word) : word)).join(' ')
 	})
 }
