@@ -1,6 +1,7 @@
 // Keys that make two spellings of the same thing meet: the same song from iTunes and Deezer, the
 // same page with and without tracking parameters.
 import { createHash } from 'node:crypto'
+import type { EntityKind } from './model.js'
 
 /** Lowercase, no Latin accents, no punctuation, single spaces */
 export function normaliseText(text: string): string {
@@ -33,9 +34,13 @@ export function normaliseName(name: string): string {
 	return normalised || name.trim().toLowerCase()
 }
 
-/** The alias of an artist, or of a song or record by that artist */
-export function aliasKey(artist: string, title?: string): string {
-	return title === undefined ? `alias#${normaliseName(artist)}` : `alias#${normaliseName(artist)}|${normaliseName(title)}`
+/**
+ * The alias of an artist, or of a song or record by that artist. The kind is part of the key: a
+ * title track and the record named after it («Motomami») are two entities.
+ */
+export function aliasKey(kind: EntityKind, artist: string, title?: string): string {
+	const names = title === undefined ? normaliseName(artist) : `${normaliseName(artist)}|${normaliseName(title)}`
+	return `alias#${kind}#${names}`
 }
 
 // Only parameters that never select a different page ("ref" sometimes does, so it stays)
