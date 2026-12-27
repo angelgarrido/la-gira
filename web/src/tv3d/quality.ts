@@ -14,18 +14,26 @@ export const QUALITY_LABELS: Record<Quality, string> = {
 	[Quality.Low]: 'Baja',
 }
 
+/** How surfaces are lit. On a TV the cost of each pixel decides the frame rate, not the number of objects */
+export enum Look {
+	/** Physically based materials, real spotlights and shadows: for laptops and strong TVs */
+	Rich = 'rich',
+	/** Simple cartoon shading, light pools painted on the floor and a soft blob instead of shadows */
+	Cartoon = 'cartoon',
+}
+
 export interface QualitySettings {
 	/** Most device pixels per CSS pixel; below 1 renders smaller and lets the TV scale it up */
 	pixelRatio: number
+	look: Look
 	shadows: boolean
-	/** The moving coloured stage spotlights */
-	spotlights: boolean
 }
 
+// Never above 1: a TV that reports a pixel ratio of 2 would otherwise draw four times the pixels
 export const SETTINGS: Record<Quality, QualitySettings> = {
-	[Quality.High]: { pixelRatio: 2, shadows: true, spotlights: true },
-	[Quality.Medium]: { pixelRatio: 1, shadows: false, spotlights: true },
-	[Quality.Low]: { pixelRatio: 0.6, shadows: false, spotlights: false },
+	[Quality.High]: { pixelRatio: 1, look: Look.Rich, shadows: true },
+	[Quality.Medium]: { pixelRatio: 1, look: Look.Cartoon, shadows: false },
+	[Quality.Low]: { pixelRatio: 0.6, look: Look.Cartoon, shadows: false },
 }
 
 const ORDER = [Quality.High, Quality.Medium, Quality.Low]

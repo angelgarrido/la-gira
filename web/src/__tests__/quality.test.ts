@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FrameWatch, Quality, initialQuality } from '../tv3d/quality'
+import { FrameWatch, Look, Quality, SETTINGS, initialQuality } from '../tv3d/quality'
 
 /** Feeds the watch one frame every `1000 / fps` ms for `seconds`, starting at `from`; returns the time reached */
 function run(watch: FrameWatch, fps: number, seconds: number, from = 0) {
@@ -70,5 +70,17 @@ describe('dropping effects on a slow screen', () => {
 		const watch = new FrameWatch(Quality.High, false)
 		run(watch, 10, 30)
 		expect(watch.quality).toBe(Quality.High)
+	})
+})
+
+describe('what each level draws', () => {
+	// A TV measured 4 fps at twice its resolution and 50 at 0.6: pixels cost the most there
+	it('no level draws more pixels than the screen has', () => {
+		for (const quality of Object.values(Quality)) expect(SETTINGS[quality].pixelRatio).toBeLessThanOrEqual(1)
+	})
+
+	it('only high pays for real lights and shadows; the others use the cheap cartoon look', () => {
+		expect(SETTINGS[Quality.High]).toMatchObject({ look: Look.Rich, shadows: true })
+		for (const quality of [Quality.Medium, Quality.Low]) expect(SETTINGS[quality]).toMatchObject({ look: Look.Cartoon, shadows: false })
 	})
 })
