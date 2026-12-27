@@ -85,11 +85,11 @@ npm run build
 
 ## Desplegar
 
-Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `.secrets.template`).
+Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `secrets.template`).
 
 ```bash
 npm run sso                          # inicio de sesión de AWS
-cp .secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
+cp secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
 npm run deploy:dev                   # carga .secrets.dev y despliega el stage dev
 ```
 

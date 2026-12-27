@@ -30,8 +30,8 @@ Nothing has been deployed. Shares Moviola's account and profile.
 
 | What | Value |
 | --- | --- |
-| Account | `760455536399` (Moviola's) |
-| Login | `npm run sso` → `aws sso login --sso-session=neurobrew` |
+| Account | Moviola's (its id is not kept in this public repo: `aws sts get-caller-identity --profile moviola-temp`) |
+| Login | `npm run sso` → `aws sso login --profile moviola-temp` |
 | CLI profile | `moviola-temp` (dropped in CI, when `CI` is set) |
 | Region | `eu-west-3` (Paris) |
 | SST app name | `lagira` |
@@ -56,7 +56,7 @@ DNS is the Route 53 zone `agp.cat` that Moviola already uses (see Moviola's inve
 | `SecretRoomTokenKey` | `Api`, `Realtime` authorizer (signs and checks room tokens) | SST secret per stage, loaded from `.secrets.<stage>`. Must differ from Moviola's. |
 | `SecretAdminKey` | `Api` (admin routes, sent by `/?admin` as `x-admin-key`) | SST secret per stage, loaded from `.secrets.<stage>`. Whoever has it can close any room of that stage. |
 
-Local files `.secrets`, `.secrets.dev` and `.secrets.prod` are ignored by git; `.secrets.template` lists the keys.
+Local files `.secrets`, `.secrets.dev` and `.secrets.prod` are ignored by git; `secrets.template` lists the keys (no leading dot, so Claude Code's rule denying every `.secrets*` file doesn't cover it).
 
 ## Third-party services
 

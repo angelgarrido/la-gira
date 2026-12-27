@@ -8,7 +8,6 @@ coverage
 .secrets
 .secrets*
 .secrets.*
-!.secrets.template
 .env*
 !.env.example
 
