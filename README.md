@@ -70,6 +70,8 @@ npm run demo     # http://localhost:5173/?demo
 - `/` sin servidor desplegado: música real de Deezer, y los mandos también son otras pestañas del mismo navegador.
 - Con el servidor desplegado: salas de verdad con los móviles.
 
+Si la pantalla se cierra o se recarga a mitad de partida, al volver a abrirla ofrece «Continuar la partida» en la misma sala, y los mandos siguen dentro. Una actuación que estaba en marcha vuelve a empezar, y si los dados ya estaban tirados, las fichas se mueven otra vez desde donde estaban antes de tirarlos.
+
 ```bash
 npm test                # motor, tablero, preguntas y tokens
 npm run test:coverage   # lo mismo con el mínimo de cobertura (75 %)
@@ -116,11 +118,9 @@ Logo, colores, tipografía, iconos, personajes y tono de voz: [`docs/brand/brand
 Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/angelgarrido/projects/3).
 
 - Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales (#6).
-- Si la pantalla se recarga, la partida se pierde (#16).
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección (#15).
 - La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador (#7).
-- Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa (#14).
+- **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
-- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).
+- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
 - Más minijuegos: dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
-- Guía de marca (ya hay logo en `assets/brand`; falta el documento, como el de Moviola) (#8).
