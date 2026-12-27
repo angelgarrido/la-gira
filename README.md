@@ -51,7 +51,10 @@ Es una carretera con curvas que sube hasta el estadio. Las fichas saltan de casi
 
 ## Música
 
-- **Deezer** da las listas, los fragmentos de 30 segundos y las portadas. El navegador lo llama directamente (JSONP), sin clave. Las direcciones de los fragmentos caducan a los pocos minutos, así que se piden justo antes de usarlas.
+- **La fuente se elige al crear la partida: Deezer o iTunes.** Las dos dan fragmentos de 30 segundos y portadas, y el navegador las llama directamente, sin clave.
+  - **Deezer** (JSONP): listas editoriales, también por décadas. Las direcciones de los fragmentos caducan a los pocos minutos, así que se piden justo antes de usarlas.
+  - **iTunes** (listas «top canciones» de España por género): no tiene listas por décadas. Sus fragmentos no caducan.
+- Al desvelar la respuesta sale un botón para comprar o escuchar la canción entera (Apple Music o Deezer). Con iTunes se indica «Fragmento cortesía de iTunes», como piden sus condiciones.
 - **LRCLIB** da las letras. Si una canción no tiene letra, la prueba cambia a otra.
 
 Es un piloto privado: aún no se han revisado las condiciones de uso de Deezer y las letras tienen derechos de autor (ver «Pendiente»).
@@ -98,7 +101,7 @@ El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La
 | `web/src/board.ts` | Genera el tablero |
 | `web/src/route.ts` | La forma de la carretera: dónde va cada casilla en la pantalla |
 | `web/src/quiz.ts` | Preguntas y huecos en la letra |
-| `web/src/music.ts` | Deezer y LRCLIB |
+| `web/src/music.ts` | Deezer, iTunes y LRCLIB |
 | `web/src/demo.ts` | Canciones inventadas para la demo y las pruebas |
 | `web/src/ui.ts` | Dibuja la pantalla, los mandos y los espectadores |
 | `web/src/main.ts` | Inicio: crear o unirse a una sala |
@@ -117,7 +120,7 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - Nada se ha probado contra AWS: ni el despliegue ni las salas con móviles reales (#6).
 - Si la pantalla se recarga, la partida se pierde (#16).
 - `POST /rooms` es público: conviene limitar peticiones antes de difundir la dirección (#15).
-- La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador (#7).
+- La música real se ha comprobado contra Deezer, iTunes y LRCLIB, pero no una partida entera con ella en un navegador (#7).
 - Leer las condiciones de uso de Deezer antes de enseñarlo fuera de casa (#14).
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
 - Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).

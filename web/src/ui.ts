@@ -8,7 +8,7 @@ import { MOTION, confetti, replay } from './fx'
 import { type Point, roadPath, routePoints, stopsPerRow, townSigns } from './route'
 import { MINIS } from './minis'
 import type { ChannelStatus } from './realtime'
-import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, type Player, type Role, SCREEN, type Square } from './types'
+import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, type MusicProvider, type Player, type Role, SCREEN, type Square } from './types'
 
 export interface UiContext {
 	role: Role
@@ -18,7 +18,8 @@ export interface UiContext {
 	/** Host screen only: lobby actions and retry */
 	host?: Gira
 	joinUrl?: string
-	categories: string[]
+	/** Music categories of each provider; with only one provider (demo mode) the picker is hidden */
+	categories: Partial<Record<MusicProvider, string[]>>
 	/** Plays a clip on this device (the host screen is the only one with sound) */
 	playClip?: (url: string, seconds: number) => void
 	/** Short board sounds, host screen only */
@@ -303,7 +304,20 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	// ── Stage: what everyone looks at during a minigame ─────────────────────────
 
 	function answerHtml(answer: Answer) {
-		return `<div class="answer-card">${answer.cover ? `<img alt="" src="${esc(answer.cover)}">` : ''}<div><p class="answer">${esc(answer.text)}</p>${answer.detail ? `<p class="muted">${esc(answer.detail)}</p>` : ''}${(answer.lines ?? []).map((line) => `<p>${esc(line)}</p>`).join('')}</div></div>`
+		return `<div class="answer-card">${answer.cover ? `<img alt="" src="${esc(answer.cover)}">` : ''}<div><p class="answer">${esc(answer.text)}</p>${answer.detail ? `<p class="muted">${esc(answer.detail)}</p>` : ''}${(answer.lines ?? []).map((line) => `<p>${esc(line)}</p>`).join('')}${buyLink(answer.link)}</div></div>`
+	}
+
+	/** Where to buy or hear the song. iTunes previews may only be shown to promote the song, with its credit */
+	function buyLink(link?: string) {
+		if (!link) return ''
+		const apple = new URL(link).hostname.endsWith('apple.com')
+		const label = apple ? 'Comprar o escuchar en Apple Music' : 'Escuchar en Deezer'
+		const credit = apple ? '<small class="muted">Fragmento cortesía de iTunes</small>' : ''
+		return `<p class="buy"><a href="${esc(link)}" target="_blank" rel="noopener"><button class="ghost">${label}</button></a>${credit}</p>`
+	}
+
+	function categoriesOf(provider: MusicProvider): string[] {
+		return ctx.categories[provider] ?? Object.values(ctx.categories)[0] ?? []
 	}
 
 	function buzzStage(s: GiraSnapshot) {
@@ -502,7 +516,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 				</div>
 				<h2>La gira</h2>
 				<div class="row">
-					${select('category', 'Música', ctx.categories.map((name, i) => [i, name]), s.opts.category)}
+					${Object.keys(ctx.categories).length > 1 ? select('provider', 'Fuente', [['deezer', 'Deezer'], ['itunes', 'iTunes (Apple)']], s.opts.provider) : ''}
+					${select('category', 'Música', categoriesOf(s.opts.provider).map((name, i) => [i, name]), s.opts.category)}
 					${select('length', 'Duración', [['short', 'Corta (20 casillas)'], ['medium', 'Media (30 casillas)'], ['long', 'Larga (40 casillas)']], s.opts.length)}
 				</div>
 				${s.error ? `<p class="bad">${esc(s.error)}</p>` : ''}
@@ -681,6 +696,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		const field = event.target as HTMLInputElement | HTMLSelectElement
 		if (!ctx.host) return
 		if (field.dataset.ui === 'name') return ctx.host.renamePlayer(Number(field.dataset.player), field.value)
+		// Each provider has its own categories, so a new provider starts from its first one
+		if (field.dataset.opt === 'provider') ctx.host.setOptions({ provider: field.value as MusicProvider, category: 0 })
 		if (field.dataset.opt === 'category') ctx.host.setOptions({ category: Number(field.value) })
 		if (field.dataset.opt === 'length') ctx.host.setOptions({ length: field.value as any })
 	})
