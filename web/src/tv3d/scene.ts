@@ -4,7 +4,7 @@
 // three.js. It shows the frame rate, the quality level and what the GPU says about itself.
 import * as THREE from 'three'
 import { routePoints } from '../route'
-import { FrameWatch, QUALITY_LABELS, Quality, SETTINGS, initialQuality } from './quality'
+import { FrameWatch, Look, QUALITY_LABELS, Quality, SETTINGS, initialQuality } from './quality'
 
 const SQUARES = 30
 /** Board units per route percent: the route is 0-100 wide, the board about 40 units */
@@ -70,6 +70,43 @@ function pipTexture(value: number) {
 	return texture
 }
 
+/** A round soft spot, white in the middle: tinted for light pools, dark for blob shadows */
+function softSpotTexture() {
+	const size = 128
+	const canvas = document.createElement('canvas')
+	canvas.width = canvas.height = size
+	const g = canvas.getContext('2d')!
+	const gradient = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+	gradient.addColorStop(0, 'rgba(255,255,255,1)')
+	gradient.addColorStop(1, 'rgba(255,255,255,0)')
+	g.fillStyle = gradient
+	g.fillRect(0, 0, size, size)
+	return new THREE.CanvasTexture(canvas)
+}
+
+interface Paint { color?: number; map?: THREE.Texture; roughness?: number; metalness?: number }
+
+/** Every surface has two materials, one per look, so a level change only swaps them */
+class Wardrobe {
+	private meshes: { mesh: THREE.Mesh; rich: THREE.Material[]; cartoon: THREE.Material[] }[] = []
+
+	dress(mesh: THREE.Mesh, paints: Paint[], cartoonUnlit = false) {
+		const rich = paints.map((paint) => new THREE.MeshStandardMaterial(paint))
+		// Lambert is lit once per pixel with no reflections: much cheaper than the standard material
+		const cartoon = paints.map(({ color, map }) => (cartoonUnlit ? new THREE.MeshBasicMaterial({ color, map }) : new THREE.MeshLambertMaterial({ color, map })))
+		this.meshes.push({ mesh, rich, cartoon })
+		return mesh
+	}
+
+	wear(look: Look) {
+		for (const { mesh, rich, cartoon } of this.meshes) {
+			const set = look === Look.Rich ? rich : cartoon
+			mesh.material = set.length === 1 ? set[0] : set
+			for (const material of set) material.needsUpdate = true // shadows may have changed
+		}
+	}
+}
+
 function noWebgl(root: HTMLElement) {
 	root.innerHTML = `<div class="home"><h1 class="brand big">La Gira</h1><div class="panel"><h2>Esta pantalla no tiene 3D</h2>
 		<p>El navegador no ofrece WebGL. No pasa nada: aquí se jugará con el tablero de siempre.</p>
@@ -80,8 +117,10 @@ export function startTvTest(root: HTMLElement) {
 	const caps = webglCaps()
 	if (!caps) return noWebgl(root)
 
-	let chosen: Quality | 'auto' = 'auto'
-	let watch = new FrameWatch(initialQuality(caps))
+	// `&calidad=alta|media|baja` fixes a level from the start, to compare levels or bookmark one on a TV
+	const asked = { alta: Quality.High, media: Quality.Medium, baja: Quality.Low }[new URLSearchParams(location.search).get('calidad') ?? '']
+	let chosen: Quality | 'auto' = asked ?? 'auto'
+	let watch = asked ? new FrameWatch(asked, false) : new FrameWatch(initialQuality(caps))
 
 	root.innerHTML = `<div class="tv3d">
 		<canvas class="tv3d-canvas"></canvas>
@@ -101,12 +140,15 @@ export function startTvTest(root: HTMLElement) {
 	const canvas = root.querySelector<HTMLCanvasElement>('.tv3d-canvas')!
 	const show = (name: string, text: string) => (root.querySelector(`[data-${name}]`)!.textContent = text)
 
-	const renderer = new THREE.WebGLRenderer({ canvas, antialias: watch.quality === Quality.High, powerPreference: 'high-performance' })
+	// No antialiasing: it multiplies the work per pixel, and pixels are what a TV can least afford
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
 	renderer.shadowMap.type = THREE.PCFSoftShadowMap
 	const scene = new THREE.Scene()
 	scene.background = new THREE.Color(0x0b0f18)
 	scene.fog = new THREE.Fog(0x0b0f18, 30, 70)
 	const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200)
+	const wardrobe = new Wardrobe()
+	const soft = softSpotTexture()
 
 	// Lights: always a soft base; the coloured spotlights sweep the stage like a TV show
 	scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x1a1204, 1.1))
@@ -121,9 +163,16 @@ export function startTvTest(root: HTMLElement) {
 		scene.add(spot, spot.target)
 		return spot
 	})
+	// The cartoon look paints the spotlights as glowing pools on the floor instead of lighting every pixel
+	const pools = COLORS.slice(0, 3).map((color) => {
+		const pool = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ color, map: soft, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }))
+		pool.rotation.x = -Math.PI / 2
+		scene.add(pool)
+		return pool
+	})
 
 	// The stage floor
-	const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x141b2b, roughness: 0.9 }))
+	const floor = wardrobe.dress(new THREE.Mesh(new THREE.CircleGeometry(40, 64)), [{ color: 0x141b2b, roughness: 0.9 }], true)
 	floor.rotation.x = -Math.PI / 2
 	floor.receiveShadow = true
 	scene.add(floor)
@@ -131,13 +180,13 @@ export function startTvTest(root: HTMLElement) {
 	// The road and its squares, on the same route the 2D board draws
 	const squares = routePoints(SQUARES).map((p) => new THREE.Vector3((p.x - 50) * SCALE, 0, (p.y - 50) * SCALE))
 	const curve = new THREE.CatmullRomCurve3(squares)
-	const road = new THREE.Mesh(new THREE.TubeGeometry(curve, 300, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x2a3550, roughness: 0.7 }))
+	const road = wardrobe.dress(new THREE.Mesh(new THREE.TubeGeometry(curve, 300, 0.9, 8)), [{ color: 0x2a3550, roughness: 0.7 }])
 	road.scale.y = 0.15
 	road.receiveShadow = true
 	scene.add(road)
 	const tileGeometry = new THREE.CylinderGeometry(1.1, 1.2, 0.5, 24)
 	squares.forEach((at, i) => {
-		const tile = new THREE.Mesh(tileGeometry, new THREE.MeshStandardMaterial({ color: COLORS[i % COLORS.length], roughness: 0.4, metalness: 0.1 }))
+		const tile = wardrobe.dress(new THREE.Mesh(tileGeometry), [{ color: COLORS[i % COLORS.length], roughness: 0.4, metalness: 0.1 }])
 		tile.position.copy(at).setY(0.3)
 		tile.castShadow = tile.receiveShadow = true
 		scene.add(tile)
@@ -145,34 +194,42 @@ export function startTvTest(root: HTMLElement) {
 
 	// A token: a pawn in the first player's colour
 	const token = new THREE.Group()
-	const tokenMaterial = new THREE.MeshStandardMaterial({ color: 0xe8505b, roughness: 0.35 })
-	const body = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.6, 24), tokenMaterial)
+	const tokenPaint = { color: 0xe8505b, roughness: 0.35 }
+	const body = wardrobe.dress(new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.6, 24)), [tokenPaint])
 	body.position.y = 0.8
-	const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16), tokenMaterial)
+	const head = wardrobe.dress(new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16)), [tokenPaint])
 	head.position.y = 1.8
 	for (const part of [body, head]) part.castShadow = true
 	token.add(body, head)
 	scene.add(token)
 
 	// The die, beside the board
-	const die = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 2.4), FACE_VALUES.map((value) => new THREE.MeshStandardMaterial({ map: pipTexture(value), roughness: 0.3 })))
+	const die = wardrobe.dress(new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 2.4)), FACE_VALUES.map((value) => ({ map: pipTexture(value), roughness: 0.3 })))
 	die.castShadow = true
 	// Beside the token, on the camera's side, so it is always in view
 	const dieHome = new THREE.Vector3()
 	scene.add(die)
 
+	// Without real shadows, a soft dark blob under the pawn and the die keeps them standing on the board
+	const blob = (size: number) => {
+		const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color: 0x000000, map: soft, transparent: true, opacity: 0.55, depthWrite: false }))
+		mesh.rotation.x = -Math.PI / 2
+		scene.add(mesh)
+		return mesh
+	}
+	const tokenBlob = blob(2.4)
+	const dieBlob = blob(3.6)
+
 	function apply(quality: Quality) {
 		const settings = SETTINGS[quality]
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixelRatio))
-		if (renderer.shadowMap.enabled !== settings.shadows) {
-			renderer.shadowMap.enabled = settings.shadows
-			key.castShadow = settings.shadows
-			scene.traverse((object) => {
-				const material = (object as THREE.Mesh).material
-				for (const one of Array.isArray(material) ? material : material ? [material] : []) one.needsUpdate = true
-			})
-		}
-		for (const spot of spots) spot.visible = settings.spotlights
+		renderer.shadowMap.enabled = settings.shadows
+		key.castShadow = settings.shadows
+		const rich = settings.look === Look.Rich
+		for (const spot of spots) spot.visible = rich
+		for (const pool of pools) pool.visible = !rich
+		tokenBlob.visible = dieBlob.visible = !settings.shadows
+		wardrobe.wear(settings.look)
 		show('quality', QUALITY_LABELS[quality] + (chosen === 'auto' ? ' (automática)' : ''))
 		resize()
 	}
@@ -195,7 +252,7 @@ export function startTvTest(root: HTMLElement) {
 		})
 	})
 	window.addEventListener('resize', resize)
-	root.querySelector<HTMLButtonElement>('[data-q="auto"]')!.focus() // TV remotes move focus with the arrows
+	root.querySelector<HTMLButtonElement>(`[data-q="${chosen}"]`)!.focus() // TV remotes move focus with the arrows
 
 	// The show: roll the die, the token hops that many squares, pause, again
 	let square = 0
@@ -246,7 +303,12 @@ export function startTvTest(root: HTMLElement) {
 		spots.forEach((spot, i) => {
 			const a = now / 1600 + (i * Math.PI * 2) / 3
 			spot.target.position.set(Math.cos(a) * 14, 0, Math.sin(a) * 9)
+			pools[i].position.set(spot.target.position.x, 0.05, spot.target.position.z)
 		})
+		tokenBlob.position.set(token.position.x, 0.58, token.position.z)
+		dieBlob.position.set(die.position.x, 0.04, die.position.z)
+		// The blob fades as the die bounces up
+		;(dieBlob.material as THREE.MeshBasicMaterial).opacity = 0.55 / (1 + Math.max(0, die.position.y - dieHome.y))
 		// The camera follows the token from above and behind, smoothly
 		cameraAim.lerp(token.position, 0.06)
 		camera.position.set(cameraAim.x * 0.6, 26, cameraAim.z * 0.6 + 22)
