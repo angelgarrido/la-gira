@@ -14,19 +14,20 @@ The same pipeline must later serve Moviola (films instead of songs), so nothing 
 | --- | --- | --- |
 | 1 | No Deezer content goes to the LLM. Facts come from open data and from allowed websites; the bank is keyed on our own entities, not on Deezer ids. | 2026-12-27 |
 | 2 | One DynamoDB table is the exception to "no database" (the `Data` table added with the admin page, #29). | 2026-12-27 |
-| 3 | Claude Opus 5.5 is the starting model for every step, and the model must be easy to change per step. Every question stores its language (`lang`). | 2026-12-27 |
-| 4 | More quantity and more gossip now, rather than only facts confirmed twice. The source is always kept and always shown. | 2026-12-27 |
+| 3 | Claude Opus 5.5 is the starting model for every step, and the model must be easy to change per step; a change through a deploy is enough. Every question stores its language (`lang`). | 2026-12-27 |
+| 4 | More quantity and more gossip now: one source is enough. A fact that other, independent sites also state ranks higher. The source is always kept and always shown, with its link. | 2026-12-27 |
 | 5 | Every question is linked to the inventory item it is about (artist or group, record, song). | 2026-12-27 |
 | 6 | The vote buttons appear on every question: «Me gusta», «No me gusta», «Incorrecta». We count how many times each question was shown and each reaction. | 2026-12-27 |
-| 7 | Lyric gaps: take the lyrics from the lyrics source, find the chorus or a well-known passage, let the LLM choose what to hide (two words or a whole line), and store only that short passage as a quotation, with its source. | 2026-12-27 |
+| 7 | Lyric gaps: take the lyrics from the lyrics source, find the chorus or a well-known passage, let the LLM choose what to hide (two words or a whole line), and store only that short passage, with its source. | 2026-12-27 |
 | 8 | Prompts are plain files in the repo, versioned. | 2026-12-27 |
 | 9 | Async work follows the pattern used in the owner's other project (TODAY): SQS queues with Lambda workers and dead-letter queues, an LLM task registry, no Step Functions. | 2026-12-27 |
-| 10 | The admin page gets a questions screen: search, create, edit, hide, reclassify and delete. | 2026-12-27 |
+| 10 | The admin page gets a questions screen: search, create, edit, hide, reclassify and delete, behind the same admin secret as the rooms screen (`SecretAdminKey`). | 2026-12-27 |
+| 11 | Enough questions: 5 per song, 10 per record, 20 per artist. An entity where nothing new was found is marked so it is not searched again and again. | 2026-12-27 |
 
 ## How it fits the game
 
 1. **Game start.** The host sends the artist and title of the songs in its pool (at most 100) to `POST /bank/questions` with its room token. The API resolves them to entities, returns the active questions for those songs, their records and their artists, ranked (see "Ranking"), and the stored lyric passages for those songs.
-2. **Unknown songs.** Songs that have no entity yet, or fewer than `MIN_QUESTIONS` active questions and no recent run, are sent to the `BankCollect` queue. The call returns at once; the game never waits. Those songs use the `quiz.ts` questions and the live «letra» gaps, as today.
+2. **Unknown songs.** Songs, records and artists below their target (see "When it runs") and not marked as exhausted are sent to the `BankCollect` queue. The call returns at once; the game never waits. Those songs use the `quiz.ts` questions and the live «letra» gaps, as today.
 3. **In the game.** A minigame takes a bank question first when there is one. The question and its source are sent to the snapshot only at the reveal (the source can give the answer away).
 4. **Votes.** See "Votes". The host sends the counts at the end of each minigame in one `POST /bank/votes`.
 
@@ -47,9 +48,19 @@ enum Domain { Music = 'music', Film = 'film' }
 | `mbid` | MusicBrainz id when we found one (artist, release group, recording); empty otherwise |
 | `parents` | A song points to its record(s) and artist(s); a record points to its artist(s) |
 | `lang` | Main language of the song, when known (from MusicBrainz or the lyrics) |
+| canonical fields | From MusicBrainz only: year, country, type, members, record type, track count (see below) |
+| `mergedInto` | Set when the admin merged this entity into another |
 | `aliases` | Normalised «artist\|title» keys that resolve to this entity (lowercase, no accents or punctuation, "feat." and "remastered" removed) |
 
 **Resolving a track** (artist + title from iTunes or Deezer) to entities is the first step of every run: look up the alias; if it is missing, search MusicBrainz for the recording, its release group and its artists, and create or reuse those entities. If MusicBrainz has nothing, entities are still created from the names alone, without `mbid`, so gossip about an artist missing from MusicBrainz still has somewhere to live.
+
+**Canonical data.** It matters, for three reasons: the same song comes from iTunes and Deezer with different titles («Despechá», «DESPECHÁ», «Despechá - Single»); a remaster, a live version and the original must be one song, or its questions are split and its count never fills; and the facts the LLM extracts need something to be checked against. So:
+
+- **The MusicBrainz id is the canonical identity** when there is one: two aliases that resolve to the same `mbid` are the same entity. A remaster, a live take or a radio edit resolves to the original recording's work when MusicBrainz links them.
+- **The entity keeps a few canonical fields** from MusicBrainz, not from the LLM: release year, country, type (person or group), members, record type (album, single, EP), track count. They are the answers to `Number` and `Choice` questions about plain facts, and the check step drops a fact that contradicts them (a release year that disagrees with MusicBrainz).
+- **The name shown on screen** is MusicBrainz's name, unless the admin changes it.
+- **Duplicates are merged on the admin screen:** pick two entities, keep one; questions, facts, passages and aliases move to it, and the other stays as a pointer so old links still resolve.
+- **Entities without `mbid`** keep the name they came with and get an `mbid` later if a new run finds one (then any duplicate is merged automatically).
 
 **Linking a question.** Every fact and every question has one `about` entity (what it is about) and the `related` entities above it, copied at write time. A question about a song is used when that song is in the pool; a question about a record or an artist is used when any of its songs is. The extraction step must name the entity of each fact ("this fact is about the record, not the song"); the write step keeps that link, and the check step refuses a question whose text is about a different entity than its link.
 
@@ -69,6 +80,20 @@ POST /bank/questions ──► BankCollect queue ──► Collect worker
                                                ──► BankLyrics queue ──► Lyrics worker
                                                  9 Passage  (code finds the chorus, LLM picks the gaps)
 ```
+
+### When it runs
+
+| Trigger | What it queues |
+| --- | --- |
+| **Game start** | Songs of the pool (and their records and artists) that are below their target and not marked as exhausted. Processed within minutes, ready for the next game. |
+| **Every night** (`sst.aws.Cron`, 04:00 Madrid) | First the entities played most in the last days that are still below target; then the songs of every category's chart (iTunes RSS) not yet in the bank, so popular songs are ready before anyone plays them; then gossip refresh for the most played artists (new articles only, see "Inventory of sources"). |
+| **Admin** | «Buscar ahora» on an entity, which ignores the exhausted mark. |
+
+All three go through the same queues and count against the same daily cap; the nightly run uses what the day left over.
+
+**Targets:** an entity stops being queued when it has enough active questions: **5 for a song, 10 for a record, 20 for an artist** (settings on the admin page).
+
+**Exhausted mark.** When a run finds no new facts for an entity (no new pages, or pages with nothing usable), the entity gets `exhaustedUntil`: 30 days the first time, then 90, then 180. Until then no trigger queues it, so we don't pay for searching the same empty corners again and again. A run that finds something clears the mark. The admin sees the mark and can clear it.
 
 ### Steps
 
@@ -121,17 +146,17 @@ const TASKS: Record<BankTask, TaskProfile> = {
 }
 ```
 
-- **Changing a model** is one line here and a deploy. If the owner wants to change it without a deploy, the same profile can be overridden from the admin page (an item in the table); that is a small later step, not needed to start.
+- **Changing a model** is one line here and a deploy (enough for now, decided 2026-12-27).
 - **Prompts** live in `functions/prompts/<task>.v<N>.md`. A change to a prompt is a new file with the next number, so old and new can be compared. Every fact and question stores the `model` and `prompt` that made it, which lets the admin find and hide everything a bad prompt produced.
 - **Kill switch and daily cap.** An item in the table turns generation off, and a daily counter caps the number of entities processed per day. Both are checked before any LLM call and shown on the admin page.
 - The Anthropic API key is an SST secret (`SecretAnthropicKey`), linked only to the three workers.
 
 ## Ranking
 
-The owner wants quantity and gossip now, so corroboration is **not** a ranking factor and a single source is enough. What decides the order:
+The owner wants quantity and gossip now, so a single source is enough to store and play a fact. A fact that other sites also state ranks higher; what counts is how many **different, independent** sites state it, not which site it is. What decides the order:
 
 ```
-score = interest × topicWeight × freshness × votes
+score = interest × topicWeight × freshness × corroboration × votes
 ```
 
 | Factor | Value |
@@ -139,13 +164,24 @@ score = interest × topicWeight × freshness × votes
 | `interest` | 1–5 from the extract step |
 | `topicWeight` | per topic, a setting on the admin page; `Gossip` and `Story` start highest |
 | `freshness` | 1 for facts that are not time-sensitive; for time-sensitive facts it falls with age, and they expire after `GOSSIP_MAX_AGE` (a setting, 3 years to start) |
+| `corroboration` | 1 for one site, 1.25 for two, 1.5 for three or more. Counted by distinct site, so two pages from the same site count once, and a page that only repeats another site's story (the extract step says when a page names its own source) counts for that source, not as a new one |
 | `votes` | `(likes + 1) / (likes + dislikes + 2)`; a question never shown starts at 0.5 plus a small bonus, so new questions get played |
 
 A game takes questions at random, weighted by score, so the same top questions don't come up every time.
 
-Accuracy is protected by other means, not by ranking: the check step, the «Incorrecta» button, and the admin screen. When a second site says the same thing, its URL is added to the fact's sources; that is shown but not scored.
+When the extract step finds a fact we already hold (it gets our existing facts as input), it does not create a new fact: it adds the page to that fact's sources, which is how corroboration grows. Accuracy is protected mainly by the check step, the «Incorrecta» button and the admin screen.
 
-**Sources are always shown.** At the reveal the screen shows «Fuente: elmundo.es · 2023» (site name and the year of the fact); the admin screen shows the full URLs. A question without a source is never stored, except questions created by hand on the admin page, whose source is «Equipo de La Gira».
+**Sources are always shown, with the link.** At the reveal the screen shows «Fuente: hola.com · 2023» (site and year of the fact), and every phone shows the same line as a link to the page, so anyone can open it. With several sources the screen names the first and «+2 más»; the phones list them all. The admin screen shows the full URLs. A question without a source is never stored, except questions created by hand on the admin page, whose source is «Equipo de La Gira».
+
+## Which question, and when
+
+The game, not the API, chooses; the host holds the questions it got at game start and never puts one in the snapshot before it is asked.
+
+1. **Which minigames use the bank:** «quiz» and «duelo» use `Open` or `Choice` questions; «dos verdades y una mentira» (#10) uses `Truths`; `Number` and `TrueFalse` get their own quick rounds later. «letra» uses the stored lyric passages.
+2. **Which question:** the minigame draws a track from the pool as it does today, then looks at the bank questions about that song, its record and its artist, in the kinds it can use. It draws one at random, weighted by score. If there is none, it uses the `quiz.ts` question for that track, as today.
+3. **No repeats:** a question is asked at most once per game. The host also remembers the ids of the last 300 questions shown on that device (`localStorage`) and skips them while there are others, so the same group does not get the same questions next weekend.
+4. **Balance:** at most two questions in a row about the same artist.
+5. **What the snapshot carries:** the question text when it is asked; the answer, the source line and the link at the reveal.
 
 ## Votes
 
@@ -165,8 +201,6 @@ The owner's decision: get the lyrics from the lyrics source, find the chorus or 
 2. **Find candidates in code.** In synced lyrics the chorus is the block of lines that repeats; code finds repeated blocks and keeps up to three candidates of 2–4 lines (the most repeated first, then the opening lines).
 3. **The LLM chooses.** It gets the candidates and returns which one is the best known and **which to hide**: either two words, or one whole line, by its own judgement. It answers with line and word positions, never with text, so the passage itself is never rewritten by the model. Code checks the positions, rebuilds the gapped version and refuses anything that does not match the original exactly.
 4. **Store only the passage:** at most 4 lines, in the song's original language, with `lang`, the LRCLIB id it came from, the line range, the gap positions, and the source shown on screen («Letra: LRCLIB»).
-
-**Legal risk, stated once.** A quotation is allowed under Spanish law (art. 32 LPI) for analysis, comment or critical judgement, with the source cited; a party game is not clearly one of those uses, and a song's lyrics are short, so even a chorus can count as a substantial part of the work. Storing passages is therefore an accepted risk of the private pilot, like playing lyrics today, and must be reviewed before anything public. Mitigations: only short passages, never whole lyrics, always with the source, and the admin can delete any passage.
 
 This replaces the random lines that «letra» uses today when a stored passage exists; the live random gaps stay as the fallback.
 
@@ -199,7 +233,7 @@ All in the existing `Data` table (pk/sk), next to the rooms:
 | Question | `entity#<id>` | `q#<id>` |
 | Lyric passage | `entity#<song id>` | `lyric#<id>` |
 | Source | `source#<hash>` | `meta` |
-| Run | `entity#<id>` | `run` |
+| Run (step status, `exhaustedUntil`, misses so far) | `entity#<id>` | `run` |
 | Template votes | `template#<name>` | `votes` |
 | Settings (kill switch, cap, weights) | `bank` | `settings` |
 
@@ -209,16 +243,17 @@ One read per entity (`pk = entity#<id>`) brings its questions, facts and passage
 
 ## Admin: questions screen
 
-On the hidden admin page (#29), behind the same admin key:
+On the hidden admin page (#29), behind the same admin secret (`SecretAdminKey`), and nothing more for now:
 
 - **Search** by text, entity (artist, record, song), kind, topic, language, status, source site, model or prompt version; sort by score, votes, «Incorrecta» count or date.
 - **Create** a question by hand: kind, text, answer, options, entity, language. Its source is «Equipo de La Gira».
 - **Edit** text, answer and options. If the answer changes, `wrong` goes back to 0. The item keeps `editedAt`.
 - **Hide / show.** Hidden questions are never played.
 - **Reclassify:** kind, topic, language, or the entity it is linked to.
+- **Entities:** rename, merge duplicates, clear the exhausted mark, «Buscar ahora».
 - **Delete.** The question is marked `Deleted` and its text cleared, rather than removed, so the pipeline does not write it again from the same fact.
 - **Sources:** list, and remove a site from future runs.
-- **Pipeline:** queued and failed runs (dead-letter queue), the kill switch, the daily cap, topic weights.
+- **Pipeline:** queued and failed runs (dead-letter queue), the kill switch, the daily cap, topic weights, targets per entity kind.
 - **Lyric passages:** list and delete.
 
 ## Moviola
@@ -241,9 +276,45 @@ Prices from the Anthropic model list cached on 2026-10-06; check them before bui
 - Questions about the lyrics' meaning generated from the full lyrics (only short passages, as above).
 - Corroboration as a ranking factor (decision 4).
 
+## Sites
+
+The search only returns pages from the allowed list, and the read step fetches only those. A site goes on the list only if its `robots.txt` does not shut out AI agents (`ClaudeBot`, `Claude-SearchBot`, `Claude-User`, `anthropic-ai`), since its text is sent to Claude. The read step also checks `robots.txt` for every URL before fetching it, because a site can close single sections.
+
+**First list** (robots.txt checked on 2026-12-27, the root path only; each site's terms of use not read yet):
+
+| Site | Kind | Language |
+| --- | --- | --- |
+| es.wikipedia.org, en.wikipedia.org | Reference | es, en |
+| allmusic.com | Reference, biographies, reviews | en |
+| setlist.fm | Concerts, what was played where | en |
+| songfacts.com | Stories behind songs | en |
+| lahiguera.net (Musicalia) | Spanish charts and music news | es |
+| efeeme.com | Spanish music press, history | es |
+| mondosonoro.com | Spanish music press | es |
+| muzikalia.com | Spanish music press | es |
+| mariskalrock.com | Rock and metal | es |
+| es.rollingstone.com | Music press (Rolling Stone en Español) | es |
+| remezcla.com | Latin music | en |
+| rtve.es | Public broadcaster (Radio 3, news) | es |
+| europafm.com, ondacero.es | Radio: music news, interviews | es |
+| europapress.es | News agency, culture and celebrity | es |
+| hola.com | Gossip | es |
+| bekia.es | Gossip | es |
+| telecinco.es | TV, celebrity | es |
+| lavozdegalicia.es | Newspaper | es |
+| infobae.com, clarin.com | Latin American press, celebrity | es |
+
+**Checked and left out** because their `robots.txt` blocks one or more AI agents: genius.com, songmeanings.com, whosampled.com, officialcharts.com, billboard.com, rollingstone.com, nme.com, pitchfork.com, people.com, peopleenespanol.com, eonline.com, jenesaispop.com, los40.com, cadena100.es, cadenadial.com, diezminutos.es, vanitatis.elconfidencial.com, vogue.es, elle.com, elmundo.es, elpais.com, abc.es, 20minutos.es, lavanguardia.com, theguardian.com, bbc.co.uk.
+
+**Could not check** (the site refused the request): lecturas.com, semana.es, cuore.es, discogs.com, elperiodico.com. They stay off the list until checked from the worker.
+
+The list lives in code (one array) and on the admin page a site can be taken off. Robots.txt changes, so the worker reads it again at least once a week.
+
 ## Open questions for the owner
 
-1. Which news and gossip sites go on the allowed list? Wikipedia (es, en) and the music press of each language are the obvious start.
-2. Is a model change through a deploy enough to start, or should the admin page be able to change it from day one?
-3. `MIN_QUESTIONS` (how many active questions a song needs before it stops being queued): 5 to start?
-4. Do you accept the lyric passages as a stated legal risk of the private pilot (see "Lyric passages")?
+1. ~~Which sites go on the allowed list?~~ First list above; to confirm.
+2. ~~Model change through a deploy, or from the admin page?~~ A deploy is enough.
+3. ~~How many questions before an entity stops being queued?~~ 5 per song, 10 per record, 20 per artist, plus the exhausted mark.
+4. ~~Lyric passages~~ Accepted.
+5. Is the first list of sites good, and are there sites you read that are missing?
+6. Is 04:00 a good time for the nightly run, and what daily cap (entities per day) to start with? 200 would cost an estimated few tens of euros a month at the Opus price, to be confirmed by the 50-song run.
