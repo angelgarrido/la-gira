@@ -121,5 +121,5 @@ Cada punto tiene su incidencia en el tablero [La Gira](https://github.com/users/
 - La música real se ha comprobado contra Deezer y LRCLIB, pero no una partida entera con ella en un navegador (#7).
 - **Condiciones de uso (#14), sin resolver.** Las de Deezer (27 de octubre de 2026) exigen una aplicación aprobada por Deezer, solo permiten escuchar el audio a través de su reproductor (Deezer Widget) y piden su logo bien visible; además prohíben combinar el contenido con imágenes o transformarlo (las portadas borrosas o en piezas). Tal como está, La Gira no las cumple, ni siquiera en casa. LRCLIB no publica condiciones ni licencia para las letras. Hay que decidir qué hacer antes de enseñarlo fuera de casa; el detalle está en `docs/inventory.md`.
 - El secreto de quien actúa viaja en el estado de la sala; solo lo enseña su dispositivo, pero alguien con conocimientos podría verlo.
-- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12).
+- Banco de preguntas generado con un modelo de lenguaje, con «me gusta» y «no me gusta» (#12): hay una propuesta en `docs/design/question-bank.md`, pendiente de decidir.
 - Más minijuegos: línea de tiempo (#9), dos verdades y una mentira (#10), duelos (#11) y karaoke con Spotify (#13).
