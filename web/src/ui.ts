@@ -321,6 +321,8 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			body = `<div class="pic"><img alt="" src="${esc(stim.url)}" style="${blur}">${tiles}</div>`
 		} else if (stim.kind === 'lyrics') {
 			body = `<div class="lyrics">${stim.lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>`
+		} else if (stim.kind === 'timeline') {
+			body = `<div class="timeline">${stim.songs.map((song) => `<div class="song"><b>${esc(song.label)}</b>${song.cover ? `<img alt="" src="${esc(song.cover)}">` : ''}<p>${esc(song.title)}</p><small>${esc(song.artist)}</small></div>`).join('')}</div>`
 		} else {
 			body = `<p class="question">${esc(stim.text)}</p>`
 		}

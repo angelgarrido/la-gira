@@ -251,6 +251,33 @@ describe('buzzer minigames', () => {
 		expect(new Set(firstRound).size).toBe(players)
 	})
 
+	it('línea de tiempo shows four songs without their years and reveals them oldest first', async () => {
+		const { game, s } = await newGame(3)
+		await play(game, 'linea')
+		const stim = s.buzz!.stimulus
+		expect(stim.kind).toBe('timeline')
+		if (stim.kind !== 'timeline') return
+		expect(stim.songs.map((song) => song.label)).toEqual(['A', 'B', 'C', 'D'])
+		// The year is the answer: the songs shown carry nothing else than these fields, and nothing has been revealed
+		for (const song of stim.songs) expect(Object.keys(song).sort()).toEqual(['artist', 'cover', 'label', 'title'])
+		expect(s.buzz!.answer).toBeUndefined()
+		expect(s.buzz!.value).toBe(2)
+		await answer(game, 1, true)
+		const lines = s.buzz!.answer!.lines!
+		expect(lines).toHaveLength(4)
+		const shownYears = lines.map((line) => Number(line.match(/\((\d{4})\)$/)![1]))
+		expect(shownYears).toEqual([...shownYears].sort((a, b) => a - b))
+		expect(s.buzz!.answer!.text).toBe(lines.map((line) => line[0]).join(' · '))
+		expect(points(game)[1]).toBe(2)
+	})
+
+	it('línea de tiempo becomes a song clip when the songs have no years', async () => {
+		const noYears: MusicSource = { ...demoMusic, tracks: async () => DEMO_TRACKS.map((t) => ({ ...t, year: undefined })), resolve: async (t) => t }
+		const { game, s } = await newGame(3, noYears)
+		await play(game, 'linea')
+		expect(s.buzz!.stimulus.kind).toBe('audio')
+	})
+
 	it('quiz relámpago asks one question worth two points', async () => {
 		const { game, s } = await newGame()
 		await play(game, 'quiz')

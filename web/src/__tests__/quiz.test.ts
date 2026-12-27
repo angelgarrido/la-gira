@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decadeLabel, gapLyrics, makeQuestion, recitalLines } from '../quiz'
+import { TIMELINE_SONGS, decadeLabel, gapLyrics, makeQuestion, pickTimeline, recitalLines } from '../quiz'
 import type { Track } from '../types'
 import { seeded } from './helpers'
 
@@ -64,5 +64,32 @@ describe('lyric gaps', () => {
 	it('gives the opening lines to recite, or nothing when there are too few', () => {
 		expect(recitalLines(LINES, 4)).toEqual([LINES[0], LINES[2], LINES[4], LINES[5]])
 		expect(recitalLines(LINES, 6)).toBeNull()
+	})
+})
+
+describe('timeline', () => {
+	const years = [2004, 1987, 1999, 1971, 2015]
+	const tracks = years.map((year, i) => track(i + 1, `Canción ${i + 1}`, 'Artista', 'Disco', year))
+
+	it('shows four songs with different years in a shuffled order, and orders them oldest first', () => {
+		const timeline = pickTimeline(tracks, seeded(4))!
+		expect(timeline.shown).toHaveLength(TIMELINE_SONGS)
+		expect(new Set(timeline.shown.map((t) => t.year)).size).toBe(TIMELINE_SONGS)
+		expect([...timeline.ordered].sort((a, b) => a.id - b.id)).toEqual([...timeline.shown].sort((a, b) => a.id - b.id))
+		const orderedYears = timeline.ordered.map((t) => t.year!)
+		expect(orderedYears).toEqual([...orderedYears].sort((a, b) => a - b))
+	})
+
+	it('does not always show the songs already in order', () => {
+		const orders = new Set(Array.from({ length: 20 }, (_, seed) => pickTimeline(tracks, seeded(seed + 1))!.shown.map((t) => t.id).join()))
+		expect(orders.size).toBeGreaterThan(1)
+	})
+
+	it.each([
+		['fewer than four songs', tracks.slice(0, 3)],
+		['songs without a year', tracks.map((t) => ({ ...t, year: undefined }))],
+		['four songs but two from the same year', [...tracks.slice(0, 3), { ...tracks[3], year: 2004 }]],
+	])('gives up with %s', (_name, given) => {
+		expect(pickTimeline(given, seeded(1))).toBeNull()
 	})
 })

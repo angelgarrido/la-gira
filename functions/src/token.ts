@@ -1,13 +1,13 @@
 // Copied from moviola functions/src/token.ts
-// Token de sala: `payload.firma` con HMAC-SHA256. Sin base de datos: el backend solo
-// firma, y quien tiene un token válido de una sala puede entrar en ella con ese papel.
+// Room token: `payload.signature` with HMAC-SHA256. No database: the backend only signs,
+// and whoever holds a valid token for a room may enter it with that role.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export type Role = 'host' | 'pad' | 'viewer'
 export interface Claims {
 	room: string
 	role: Role
-	/** Caducidad en segundos desde epoch */
+	/** Expiry in seconds since the epoch */
 	exp: number
 }
 
@@ -32,7 +32,7 @@ export function verifyToken(token: string, secret: string, nowSeconds = Date.now
 	}
 }
 
-// Sin vocales ni caracteres dudosos (0/O, 1/I): fácil de dictar y sin palabras accidentales
+// No vowels and no look-alike characters (0/O, 1/I): easy to read aloud, and no accidental words
 const ROOM_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ23456789'
 export const ROOM_CODE_LENGTH = 5
 

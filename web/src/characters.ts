@@ -1,8 +1,8 @@
 // Copied from moviola web/src/characters.ts
-// Los personajes de los equipos: doce «butaqueros» dibujados en SVG, con el cuerpo del color
-// del equipo, un rasgo propio (antena, sombrero, aleta…) y la cara que toque según cómo les va.
-// La expresión sale de `Mood`; los gestos sueltos (mirar a los lados, bostezar…) son clases CSS
-// que la interfaz pone y quita al azar.
+// The characters: twelve «butaqueros» drawn in SVG, with the body in the player's colour, a
+// feature of their own (antenna, hat, fin…) and the face that fits how things are going.
+// The expression comes from `Mood`; idle gestures (looking around, yawning…) are CSS classes
+// that the UI adds and removes at random.
 
 export const CHARACTERS = ['robot', 'alien', 'mago', 'dino', 'vampiro', 'vaquero', 'heroe', 'zombi', 'ninja', 'pulpo', 'tiburon', 'fantasma'] as const
 export type Character = (typeof CHARACTERS)[number]
@@ -11,12 +11,12 @@ export type Mood =
 	| 'calm' | 'happy' | 'proud' | 'smug' | 'ecstatic' | 'party'
 	| 'thinking' | 'eager' | 'nervous' | 'plotting' | 'sneaky'
 	| 'shocked' | 'sad' | 'crying' | 'angry' | 'hate' | 'sulk' | 'sleepy'
-	// Variantes para que la misma jugada no se celebre ni se llore siempre igual
+	// Variants so the same play isn't celebrated or mourned the same way every time
 	| 'dance' | 'starstruck' | 'laugh' | 'cool' | 'kiss'
 	| 'dizzy' | 'deflate' | 'frozen' | 'tantrum' | 'facepalm'
 	| 'evil' | 'betrayed' | 'chatter' | 'gulp' | 'idea' | 'hmm' | 'bored' | 'whistle'
 
-/** Varias expresiones para una misma situación; se elige una con `pickMood` */
+/** Several expressions for the same situation; `pickMood` picks one */
 export const MOOD_SETS = {
 	correct: ['ecstatic', 'party', 'dance', 'starstruck', 'laugh', 'cool', 'kiss'],
 	wrong: ['sad', 'angry', 'crying', 'dizzy', 'deflate', 'frozen', 'tantrum', 'facepalm'],
@@ -34,10 +34,10 @@ export const MOOD_SETS = {
 	lobby: ['happy', 'calm', 'whistle', 'dance'],
 } satisfies Record<string, Mood[]>
 
-/** Elige una variante de forma estable: la misma semilla da la misma cara en todos los dispositivos */
+/** Picks a variant stably: the same seed gives the same face on every device */
 export const pickMood = (set: keyof typeof MOOD_SETS, seed: number): Mood => MOOD_SETS[set][Math.abs(Math.floor(seed)) % MOOD_SETS[set].length]
 
-/** Gestos de reposo: cada cierto tiempo un personaje tranquilo hace uno al azar */
+/** Idle gestures: every so often a calm character does one at random */
 export const IDLE_ACTS = ['act-look-l', 'act-look-r', 'act-hop', 'act-wiggle', 'act-nod', 'act-stretch', 'act-peek', 'act-spin'] as const
 
 const INK = '#0b0f18'
@@ -47,9 +47,9 @@ const AMBER = '#f6b93b'
 type Eyes = 'open' | 'wide' | 'squint' | 'arc' | 'shut' | 'cross' | 'star' | 'dot'
 interface Face {
 	eyes: Eyes
-	/** Hacia dónde miran las pupilas */
+	/** Where the pupils look */
 	look?: [number, number]
-	/** Inclinación de las cejas: positivo = enfado, negativo = pena, 0 = levantadas */
+	/** Eyebrow tilt: positive = angry, negative = sad, 0 = raised */
 	brows?: number
 	mouth: keyof typeof MOUTHS
 	extras?: (keyof typeof EXTRAS)[]
@@ -159,7 +159,7 @@ function brows(tilt: number | undefined) {
 const BLOB = 'M12 60 V30 a20 20 0 0 1 40 0 V60 Z'
 const WAVY = 'M12 58 V30 a20 20 0 0 1 40 0 V58 l-6.7 -5 -6.6 5 -6.7 -5 -6.7 5 -6.6 -5 Z'
 
-/** Cuerpo y rasgo propio de cada personaje. `behind` se pinta bajo la cara y `front` encima. */
+/** Each character's body and feature. `behind` is drawn under the face and `front` over it. */
 function traits(kind: Character, color: string): { body: string; behind?: string; front?: string } {
 	switch (kind) {
 		case 'robot': return { body: BLOB, front: `<path d="M32 10V4" stroke="${INK}" stroke-width="2.6"/><circle class="x-blink" cx="32" cy="3" r="3.2" fill="${AMBER}"/><rect x="7.5" y="30" width="5" height="9" rx="2" fill="${INK}"/><rect x="51.5" y="30" width="5" height="9" rx="2" fill="${INK}"/>` }
@@ -179,7 +179,7 @@ function traits(kind: Character, color: string): { body: string; behind?: string
 
 export const isCharacter = (value: string): value is Character => (CHARACTERS as readonly string[]).includes(value)
 
-/** SVG de un personaje con el color y la expresión dados */
+/** SVG of a character with the given colour and expression */
 export function characterSvg(kind: string, color: string, mood: Mood = 'calm'): string {
 	const character: Character = isCharacter(kind) ? kind : 'robot'
 	const face = FACES[mood]
