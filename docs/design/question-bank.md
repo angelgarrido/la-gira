@@ -24,6 +24,7 @@ The same pipeline must later serve Moviola (films instead of songs), so nothing 
 | 10 | The admin page gets a questions screen: search, create, edit, hide, reclassify and delete, behind the same admin secret as the rooms screen (`SecretAdminKey`). | 2026-12-27 |
 | 12 | Keep the budget casual: at most 100 entities a day, and each game queues at most 5 songs, 2 records and 2 artists. | 2026-12-27 |
 | 13 | When the search keeps finding sites that are not on the list, the admin can see them and add more sources. | 2026-12-27 |
+| 14 | An import format (JSON Lines) to start the bank with a list of about 1,000 songs or artists, made outside the pipeline at a controlled cost. | 2026-12-27 |
 | 11 | Enough questions: 5 per song, 10 per record, 20 per artist. An entity where nothing new was found is marked so it is not searched again and again. | 2026-12-27 |
 
 ## How it fits the game
@@ -238,7 +239,7 @@ Every page the pipeline has looked at is recorded, whether it gave facts or not,
 | `url`, `site` | As found |
 | `entities` | The entities it was read for |
 | `fetchedAt`, `contentHash` | When, and a hash of the text (not the text) |
-| `status` | `Used`, `NoFacts`, `Blocked` (robots.txt or 403), `Error`, `Removed` (by the admin) |
+| `status` | `Used`, `NoFacts`, `Blocked` (robots.txt or 403), `Error`, `Removed` (by the admin), `Imported` |
 | `facts` | How many facts came out of it |
 
 - News and gossip pages are never fetched again.
@@ -265,6 +266,40 @@ A question item holds: `kind`, `lang`, `text`, `answer`, `options`, `about`, `re
 
 One read per entity (`pk = entity#<id>`) brings its questions, facts and passages together, which is what the game start needs. The admin search starts as a filtered scan: at a few thousand questions it costs nothing. A secondary index (by status and date) comes when the bank is large enough to need it.
 
+## Import
+
+To start with a bank instead of an empty table, the admin can import a file made outside the pipeline: by hand, by a script, or by an external LLM run under its own budget (for example a batch job). The import itself calls no LLM and costs nothing beyond the table writes.
+
+**Format:** JSON Lines (`.jsonl`), one object per line, UTF-8, at most 5 MB per file (split bigger ones). Every line has `"v": 1` and a `type`. Lines refer to each other with a `ref`, a free slug that only has to be unique inside the file (`rosalia`, `rosalia/motomami`, `rosalia/despecha`).
+
+```jsonl
+{"v":1,"type":"artist","ref":"rosalia","name":"Rosalía","mbid":"…","country":"ES","artistType":"person","lang":"es"}
+{"v":1,"type":"record","ref":"rosalia/motomami","name":"Motomami","artists":["rosalia"],"year":2022,"recordType":"album"}
+{"v":1,"type":"song","ref":"rosalia/despecha","name":"Despechá","artists":["rosalia"],"records":["rosalia/motomami"],"year":2022,"lang":"es"}
+{"v":1,"type":"question","about":"rosalia/despecha","kind":"choice","lang":"es","text":"¿En qué ciudad se grabó el videoclip de «Despechá»?","answer":"Mallorca","options":["Ibiza","Cádiz","Lanzarote"],"topic":"story","difficulty":"medium","refersTo":"2022","timeSensitive":false,"sources":["https://…"]}
+```
+
+| `type` | Required | Optional |
+| --- | --- | --- |
+| `artist` | `ref`, `name` | `mbid`, `country` (ISO 3166), `artistType` (`person`, `group`), `members` (names), `lang` |
+| `record` | `ref`, `name`, `artists` (refs) | `mbid`, `year`, `recordType` (`album`, `single`, `ep`, `compilation`), `tracks` |
+| `song` | `ref`, `name`, `artists` (refs) | `mbid`, `records` (refs), `year`, `lang` |
+| `question` | `about` (ref), `kind`, `lang`, `text`, `answer`, `sources` (at least one `https` URL) | `options` (exactly 3 wrong ones; required for `choice` and `truths`), `topic`, `difficulty`, `refersTo`, `timeSensitive` |
+
+Values of `kind`, `topic`, `difficulty`, `artistType` and `recordType` are the enum values listed in this document. Lines can come in any order; a ref used before it is defined is fine.
+
+**A seed list** is the same file with only `artist`, `record` and `song` lines and no questions: «start with these 1,000 songs». Every entity in it is queued for the pipeline at low priority, so it goes through within the daily cap (1,000 songs at 100 a day take ten days) and never spends more than the cap allows.
+
+**What the import does:**
+
+1. **Validates the whole file first** and stops if anything is wrong, with the line number and the reason: unknown `type` or enum value, missing required field, a ref that is never defined or defined twice, a question without a source, a source that is not `https`, text over the limits (question 200 characters, answer 80, option 80).
+2. **Resolves entities:** an entity with an `mbid` already in the table, or whose alias (normalised artist + title) is, is reused instead of duplicated; the file's fields only fill the fields that are empty.
+3. **Writes** the new entities and questions. Imported questions are `createdBy: import`, start with zero votes, and their `model` and `prompt` are whatever the file's optional `meta` line says (`{"v":1,"type":"meta","source":"chatgpt batch 2027-01","model":"…"}`), so a bad import can be found and hidden as a whole.
+4. **Sources:** each URL is added to the inventory of sources as `Imported`, so the pipeline does not read it again. The import does not fetch the pages; questions from sites off the allowed list are still imported, but flagged on the admin screen.
+5. **Reports:** entities created and reused, questions written, questions skipped as duplicates (same entity and same normalised text), entities queued.
+
+A **dry run** option does steps 1 and 2 and the report, without writing anything.
+
 ## Admin: questions screen
 
 On the hidden admin page (#29), behind the same admin secret (`SecretAdminKey`), and nothing more for now:
@@ -279,6 +314,7 @@ On the hidden admin page (#29), behind the same admin secret (`SecretAdminKey`),
 - **Sources:** pages read, the allowed sites, «Sitios sugeridos», «Comprobar», «Añadir / Descartar», «Buscar fuentes» (see "Sites").
 - **Pipeline:** queued and failed runs (dead-letter queue), the kill switch, the daily cap, topic weights, targets per entity kind.
 - **Lyric passages:** list and delete.
+- **Import:** upload a `.jsonl` file, dry run first, then import (see "Import").
 
 ## Moviola
 
