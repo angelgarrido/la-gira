@@ -32,3 +32,22 @@ export enum Topic {
 }
 
 export enum Difficulty { Easy = 'easy', Medium = 'medium', Hard = 'hard' }
+
+export enum QuestionStatus {
+	Active = 'active',
+	/** Never played; by the admin or retired by votes */
+	Hidden = 'hidden',
+	/** Kept, with its text cleared, so the pipeline doesn't write it again */
+	Deleted = 'deleted',
+}
+
+export enum CreatedBy { Pipeline = 'pipeline', Admin = 'admin', Import = 'import' }
+
+/** Why an entity was queued; the worker takes the higher ones first */
+export enum QueuePriority {
+	Admin = 'admin',
+	Game = 'game',
+	Nightly = 'nightly',
+	/** From an import or a seed list: goes through within the daily cap, after everything else */
+	Seed = 'seed',
+}
