@@ -2,25 +2,35 @@
 // same page with and without tracking parameters.
 import { createHash } from 'node:crypto'
 
-/** Lowercase, no accents, no punctuation, single spaces */
+/** Lowercase, no Latin accents, no punctuation, single spaces */
 export function normaliseText(text: string): string {
 	return text
 		.normalize('NFD')
-		.replace(/\p{Diacritic}/gu, '')
+		// Only the Latin accents: the marks of other scripts (a Devanagari virama, a Japanese
+		// dakuten) are part of the letter, and dropping them would make different titles meet
+		.replace(/[̀-ͯ]/g, '')
+		.normalize('NFC')
 		.toLowerCase()
 		.replace(/[’']/g, '')
-		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
 		.trim()
 }
 
 // Catalogue decorations that don't make a different song: "- Single", "(Remastered 2011)",
-// "- Radio Edit", "(Live)", "(feat. X)" and "feat. X"
-const SUFFIX_AFTER_DASH = /\s+-\s+(single|ep|remaster(ed)?\b.*|\d{4} remaster.*|radio edit|live\b.*|edit|version\b.*|mono|stereo)$/i
-const IN_BRACKETS = /\s*[([](feat\.?|ft\.?|with|remaster(ed)?|live|radio edit|\d{4} remaster)[^)\]]*[)\]]/gi
-const TRAILING_FEAT = /\s+(feat\.?|ft\.?)\s.*$/i
+// "- Radio Edit", "(Live)", "(Live at …)", "(feat. X)" and "feat. X". Each keyword must be the
+// whole decoration, so "(Live Forever)" or "Feather" stay part of the title: wrongly merging two
+// songs mixes their questions, while wrongly splitting one only leaves a duplicate to merge later.
+// "(with X)" is left alone for the same reason: it is also the start of real titles.
+const REMASTER = String.raw`remaster(?:ed)?(?:\s+\d{4})?|\d{4}\s+remaster(?:ed)?`
+const LIVE = String.raw`live(?:\s+(?:at|in|from)\s.*)?`
+const IN_BRACKETS = new RegExp(String.raw`\s*[([](?:(?:feat\.?|ft\.)\s[^)\]]*|${REMASTER}|live(?:\s+(?:at|in|from)\s[^)\]]*)?|radio edit)[)\]]`, 'gi')
+const SUFFIX_AFTER_DASH = new RegExp(String.raw`\s+-\s+(?:single|ep|${REMASTER}|radio edit|${LIVE}|version|mono|stereo)$`, 'i')
+const TRAILING_FEAT = /\s+(?:feat\.|ft\.)\s.*$/i
 
 export function normaliseName(name: string): string {
-	return normaliseText(name.replace(IN_BRACKETS, '').replace(SUFFIX_AFTER_DASH, '').replace(TRAILING_FEAT, ''))
+	const normalised = normaliseText(name.replace(IN_BRACKETS, '').replace(SUFFIX_AFTER_DASH, '').replace(TRAILING_FEAT, ''))
+	// A name made only of symbols ("!!!") would become empty and every such artist would meet
+	return normalised || name.trim().toLowerCase()
 }
 
 /** The alias of an artist, or of a song or record by that artist */
@@ -28,7 +38,8 @@ export function aliasKey(artist: string, title?: string): string {
 	return title === undefined ? `alias#${normaliseName(artist)}` : `alias#${normaliseName(artist)}|${normaliseName(title)}`
 }
 
-const TRACKING = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid|ref|ref_src|igshid)$/i
+// Only parameters that never select a different page ("ref" sometimes does, so it stays)
+const TRACKING = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid|igshid)$/i
 
 /** One spelling per page: https, host without www, no fragment, no tracking, sorted parameters, no trailing slash. Null when it isn't a web URL. */
 export function cleanUrl(url: string): string | null {
@@ -51,6 +62,7 @@ export function sourceKey(url: string): string {
 	return `source#${createHash('sha256').update(cleanUrl(url) ?? url).digest('hex')}`
 }
 
+/** The host, not the registrable domain: es.wikipedia.org and en.wikipedia.org count as two sites */
 export function siteOf(url: string): string {
 	return new URL(url).hostname.toLowerCase().replace(/^www\./, '')
 }

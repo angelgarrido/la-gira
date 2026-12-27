@@ -14,7 +14,8 @@ const MAX_YEAR = 2100
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const TWO_LETTERS = /^[a-z]{2}$/
 const COUNTRY = /^[A-Z]{2}$/
-const NUMBER = /^-?\d+([.,]\d+)?$/
+// Whole numbers, or a dot for decimals; no thousands separators, so "1,000" can't be read two ways
+const NUMBER = /^-?\d+(\.\d+)?$/
 
 export interface ImportedEntity {
 	ref: string
@@ -65,6 +66,16 @@ export interface ImportResult {
 
 type Line = Record<string, unknown>
 
+// Unknown fields are refused, so a typo ("optons") doesn't silently lose data
+const COMMON = ['v', 'type']
+const FIELDS: Record<string, Set<string>> = {
+	meta: new Set([...COMMON, 'source', 'model']),
+	[EntityKind.Artist]: new Set([...COMMON, 'ref', 'name', 'mbid', 'lang', 'country', 'artistType', 'members']),
+	[EntityKind.Record]: new Set([...COMMON, 'ref', 'name', 'mbid', 'lang', 'artists', 'year', 'recordType', 'tracks']),
+	[EntityKind.Song]: new Set([...COMMON, 'ref', 'name', 'mbid', 'lang', 'artists', 'records', 'year']),
+	question: new Set([...COMMON, 'about', 'kind', 'lang', 'text', 'answer', 'options', 'topic', 'difficulty', 'refersTo', 'timeSensitive', 'sources']),
+}
+
 class Problems {
 	readonly list: ImportError[] = []
 	add(line: number, message: string) {
@@ -81,9 +92,12 @@ export function parseImport(text: string): ImportResult {
 	const entities: { entity: ImportedEntity; line: number }[] = []
 	const questions: { question: ImportedQuestion; line: number }[] = []
 	const meta: ImportResult['meta'] = {}
+	// Refs of entity lines that were refused: lines pointing to them get no second error
+	const broken = new Set<string>()
 	let lines = 0
 
-	text.split('\n').forEach((raw, index) => {
+	// Excel and some Windows editors start UTF-8 files with a byte order mark
+	text.replace(/^\uFEFF/, '').split('\n').forEach((raw, index) => {
 		if (!raw.trim()) return
 		lines++
 		const at = index + 1
@@ -97,22 +111,28 @@ export function parseImport(text: string): ImportResult {
 		if (!value || typeof value !== 'object' || Array.isArray(value)) return problem('not an object')
 		const line = value as Line
 		if (line.v !== 1) return problem('"v" must be 1')
+		const fields = FIELDS[line.type as string]
+		if (!fields) return problem(`unknown type ${JSON.stringify(line.type)}`)
+		const unknown = Object.keys(line).filter((field) => !fields.has(field))
+		if (unknown.length) {
+			if (typeof line.ref === 'string') broken.add(line.ref.trim())
+			return problem(unknown.map((field) => `unknown field ${JSON.stringify(field)}`).join(', '))
+		}
 		if (line.type === 'meta') {
 			meta.source = optionalString(line.source)
 			meta.model = optionalString(line.model)
 		} else if (line.type === 'question') {
 			const question = readQuestion(line, problem)
 			if (question) questions.push({ question, line: at })
-		} else if (Object.values(EntityKind).includes(line.type as EntityKind)) {
+		} else {
 			const entity = readEntity(line, line.type as EntityKind, problem)
 			if (entity) entities.push({ entity, line: at })
-		} else {
-			problem(`unknown type ${JSON.stringify(line.type)}`)
+			else if (typeof line.ref === 'string') broken.add(line.ref.trim())
 		}
 	})
 	if (!lines) return empty([{ line: 0, message: 'the file has no lines' }])
 
-	checkRefs(entities, questions, problems)
+	checkRefs(entities, questions, broken, problems)
 	if (problems.list.length) return empty(problems.list)
 
 	const seen = new Set<string>()
@@ -125,7 +145,7 @@ export function parseImport(text: string): ImportResult {
 	return { errors: [], meta, entities: entities.map(({ entity }) => entity), questions: unique, duplicates: questions.length - unique.length }
 }
 
-function checkRefs(entities: { entity: ImportedEntity; line: number }[], questions: { question: ImportedQuestion; line: number }[], problems: Problems) {
+function checkRefs(entities: { entity: ImportedEntity; line: number }[], questions: { question: ImportedQuestion; line: number }[], broken: Set<string>, problems: Problems) {
 	const defined = new Map<string, { kind: EntityKind; line: number }>()
 	for (const { entity, line } of entities) {
 		const earlier = defined.get(entity.ref)
@@ -133,6 +153,7 @@ function checkRefs(entities: { entity: ImportedEntity; line: number }[], questio
 		else defined.set(entity.ref, { kind: entity.kind, line })
 	}
 	const expect = (line: number, ref: string, kind?: EntityKind) => {
+		if (broken.has(ref)) return // already reported on its own line
 		const target = defined.get(ref)
 		if (!target) problems.add(line, `ref "${ref}" is not defined`)
 		else if (kind && target.kind !== kind) problems.add(line, `ref "${ref}" is not ${kind === EntityKind.Artist ? 'an' : 'a'} ${kind}`)
@@ -152,7 +173,8 @@ function readEntity(line: Line, kind: EntityKind, problem: (message: string) => 
 	const entity: ImportedEntity = { ref, kind, name, artists: [], records: [] }
 
 	if (line.mbid !== undefined) {
-		if (typeof line.mbid === 'string' && MBID.test(line.mbid)) entity.mbid = line.mbid
+		const mbid = typeof line.mbid === 'string' ? line.mbid.toLowerCase() : ''
+		if (MBID.test(mbid)) entity.mbid = mbid
 		else fail('"mbid" must be a MusicBrainz id')
 	}
 	if (line.lang !== undefined) {
@@ -226,6 +248,7 @@ function checkOptions(kind: QuestionKind | undefined, answer: string, options: s
 	if (options.some((option) => option.length > MAX_OPTION)) fail(`an option is longer than ${MAX_OPTION} characters`)
 	if (options.some((option) => !option)) fail('an option is empty')
 	if (options.some((option) => normaliseText(option) === normaliseText(answer))) fail('an option repeats the answer')
+	if (new Set(options.map(normaliseText)).size < options.length) fail('two options are the same')
 	switch (kind) {
 		case QuestionKind.Choice:
 			if (options.length !== 3) fail('a choice question needs exactly 3 wrong options')
@@ -253,8 +276,9 @@ function readSources(value: unknown, fail: (message: string) => void): string[] 
 		fail('"sources" needs at least one https URL')
 		return []
 	}
-	for (const source of value) if (!isHttpsUrl(source)) fail(`source ${JSON.stringify(source)} is not an https URL`)
-	return value
+	const sources = value.map((source) => source.trim())
+	for (const source of sources) if (!isHttpsUrl(source)) fail(`source ${JSON.stringify(source)} is not an https URL`)
+	return sources
 }
 
 function isHttpsUrl(text: string): boolean {
@@ -268,7 +292,7 @@ function isHttpsUrl(text: string): boolean {
 function requiredString(line: Line, field: string, fail: (message: string) => void): string {
 	const value = line[field]
 	if (typeof value === 'string' && value.trim()) return value.trim()
-	fail(`"${field}" is required`)
+	fail(value === undefined || typeof value === 'string' ? `"${field}" is required` : `"${field}" must be text`)
 	return ''
 }
 

@@ -1,8 +1,6 @@
 // The question bank's vocabulary (docs/design/question-bank.md). The string values are stored
 // in the table and written in import files, so they never change once used.
 
-export enum Domain { Music = 'music', Film = 'film' }
-
 /** What a question can be about. Moviola will add its own kinds (film, person). */
 export enum EntityKind { Artist = 'artist', Record = 'record', Song = 'song' }
 

@@ -37,6 +37,21 @@ describe('parseImport: a valid file', () => {
 		expect(result.entities.map((entity) => entity.ref)).toEqual(['rosalia/despecha', 'rosalia/motomami', 'rosalia'])
 	})
 
+	it('accepts a file saved with a byte order mark', () => {
+		expect(parseImport(`\uFEFF${file(artist)}`).errors).toEqual([])
+	})
+
+	it('accepts an uppercase MusicBrainz id and stores it lowercase', () => {
+		const { entities, errors } = parseImport(file({ ...artist, mbid: 'A1B2C3D4-0000-4000-8000-00000000000A' }))
+		expect(errors).toEqual([])
+		expect(entities[0].mbid).toBe('a1b2c3d4-0000-4000-8000-00000000000a')
+	})
+
+	it('trims spaces around the sources', () => {
+		const { questions } = parseImport(file(artist, { ...question, about: 'rosalia', sources: [' https://hola.com/a '] }))
+		expect(questions[0].sources).toEqual(['https://hola.com/a'])
+	})
+
 	it('accepts a seed list with no questions', () => {
 		const result = parseImport(file(artist, { ...song, records: undefined }))
 		expect(result.errors).toEqual([])
@@ -105,11 +120,27 @@ describe('parseImport: refuses a bad file, with the line and the reason', () => 
 		['text too long', [artist, { ...question, about: 'rosalia', text: 'x'.repeat(201) }], 2, '"text" is longer than 200 characters'],
 		['answer too long', [artist, { ...question, about: 'rosalia', kind: 'open', options: [], answer: 'x'.repeat(81) }], 2, '"answer" is longer than 80 characters'],
 		['option too long', [artist, { ...question, about: 'rosalia', options: ['x'.repeat(81), 'b', 'c'] }], 2, 'an option is longer than 80 characters'],
+		['repeated options', [artist, { ...question, about: 'rosalia', options: ['Ibiza', 'ibiza', 'Cádiz'] }], 2, 'two options are the same'],
+		['repeated truths', [artist, { ...question, about: 'rosalia', kind: 'truths', options: ['Es de Barcelona', 'Es de Barcelona'] }], 2, 'two options are the same'],
+		['answer as a JSON number', [artist, { ...question, about: 'rosalia', kind: 'number', answer: 1975, options: [] }], 2, '"answer" must be text'],
+		['number with a thousands separator', [artist, { ...question, about: 'rosalia', kind: 'number', answer: '1,000', options: [] }], 2, 'a number question needs a number as its answer'],
+		['unknown field', [artist, { ...question, about: 'rosalia', optons: ['a'] }], 2, 'unknown field "optons"'],
+		['unknown entity field', [{ ...artist, contry: 'ES' }], 1, 'unknown field "contry"'],
 		['timeSensitive not boolean', [artist, { ...question, about: 'rosalia', timeSensitive: 'yes' }], 2, '"timeSensitive" must be true or false'],
 	])('%s', (_name, lines, line, reason) => {
 		const errors = errorsOf(...lines)
 		expect(errors.length).toBeGreaterThan(0)
 		expect(errors).toContainEqual({ line, message: expect.stringContaining(reason) })
+	})
+
+	it('reports a broken entity once, not again for every line that points to it', () => {
+		const errors = errorsOf({ ...artist, mbid: '123' }, { ...question, about: 'rosalia' }, { ...question, about: 'rosalia', text: 'otra' }, { ...song, records: undefined })
+		expect(errors).toEqual([{ line: 1, message: '"mbid" must be a MusicBrainz id' }])
+	})
+
+	it('keeps the ref errors that come after parse errors, up to the cap', () => {
+		const errors = errorsOf('{oops', { ...question, about: 'nobody' })
+		expect(errors).toEqual([{ line: 1, message: 'not valid JSON' }, { line: 2, message: 'ref "nobody" is not defined' }])
 	})
 
 	it('returns nothing to import when any line is wrong', () => {

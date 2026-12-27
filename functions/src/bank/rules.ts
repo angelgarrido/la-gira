@@ -72,7 +72,7 @@ const GOSSIP_MAX_AGE = 3
 export function freshness({ timeSensitive, refersTo }: { timeSensitive: boolean; refersTo?: string }, currentYear: number): number {
 	if (!timeSensitive) return 1
 	const year = refersTo ? Number.parseInt(refersTo, 10) : Number.NaN
-	if (Number.isNaN(year)) return 0.5
+	if (Number.isNaN(year)) return 0.5 // a choice: no year, so half way between new and expired
 	const age = Math.max(0, currentYear - year)
 	return age > GOSSIP_MAX_AGE ? 0 : 1 - age / (GOSSIP_MAX_AGE + 1)
 }

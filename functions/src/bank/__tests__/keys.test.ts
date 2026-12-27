@@ -15,8 +15,35 @@ describe('normaliseName', () => {
 		['Mañana  es   otro día', 'manana es otro dia'],
 		['Live and Let Die', 'live and let die'],
 		['Hotel California (Live)', 'hotel california'],
+		['Hotel California (Live at the Forum)', 'hotel california'],
+		['Hotel California - Live at the Forum', 'hotel california'],
+		['Hotel California - Live', 'hotel california'],
+		['Despechá - Version', 'despecha'],
 	])('%s → %s', (name, expected) => {
 		expect(normaliseName(name)).toBe(expected)
+	})
+
+	it.each([
+		['Love (Without You)', 'love without you'],
+		['Hey (Live Forever)', 'hey live forever'],
+		['Mama (Feather)', 'mama feather'],
+		['Song [Withered]', 'song withered'],
+		['Song (With or Without You)', 'song with or without you'],
+		['Heroes - Live Forever', 'heroes live forever'],
+		['Stand by Me - Version Originale', 'stand by me version originale'],
+		['Something ft Nobody Else', 'something ft nobody else'],
+		['Feat of Clay', 'feat of clay'],
+	])('keeps the words that are part of the title: %s → %s', (name, expected) => {
+		expect(normaliseName(name)).toBe(expected)
+	})
+
+	it('keeps the marks that non-Latin scripts need, so different titles stay different', () => {
+		expect(normaliseName('नमस्ते')).toBe('नमस्ते')
+		expect(normaliseName('か')).not.toBe(normaliseName('が'))
+	})
+
+	it.each(['!!!', '∆', '$'])('never turns a name made of symbols into nothing: %s', (name) => {
+		expect(normaliseName(name)).toBe(name)
 	})
 })
 
@@ -38,6 +65,8 @@ describe('cleanUrl', () => {
 		['http://hola.com/a/', 'https://hola.com/a'],
 		['https://hola.com/?b=2&a=1', 'https://hola.com/?a=1&b=2'],
 		['https://hola.com/', 'https://hola.com/'],
+		['https://hola.com/a?ref=2&utm_source=x', 'https://hola.com/a?ref=2'],
+		['https://hola.com/a?id=1', 'https://hola.com/a?id=1'],
 	])('%s → %s', (url, expected) => {
 		expect(cleanUrl(url)).toBe(expected)
 	})
@@ -55,6 +84,7 @@ describe('sourceKey', () => {
 
 	it('gives different pages different keys', () => {
 		expect(sourceKey('https://hola.com/a')).not.toBe(sourceKey('https://hola.com/b'))
+		expect(sourceKey('https://hola.com/a?id=1')).not.toBe(sourceKey('https://hola.com/a?id=2'))
 	})
 })
 
