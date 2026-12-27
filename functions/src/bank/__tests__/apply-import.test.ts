@@ -4,23 +4,27 @@ import { parseImport } from '../import.js'
 import { aliasKey } from '../keys.js'
 import { CreatedBy, Difficulty, EntityKind, QuestionKind, QuestionStatus, QueuePriority, Topic } from '../model.js'
 import type { BankStore, StoredEntity, StoredQuestion } from '../port.js'
+import { ALLOWED_SITES } from '../sites.js'
 
 /** The table, in memory: what the DynamoDB adapter will do, minus DynamoDB */
 class FakeStore implements BankStore {
 	entities = new Map<string, StoredEntity>()
+	/** Pointer items: an alias or an mbid key → entity id */
 	aliases = new Map<string, string>()
 	questions: StoredQuestion[] = []
 	sources = new Map<string, string[]>()
 	queued: { ids: string[]; priority: QueuePriority }[] = []
 
-	async findEntity(mbid: string | undefined, alias: string) {
-		const byMbid = mbid ? [...this.entities.values()].find((entity) => entity.mbid === mbid) : undefined
-		const id = byMbid?.id ?? this.aliases.get(alias)
+	async findEntity(keys: string[]) {
+		const id = keys.map((key) => this.aliases.get(key)).find(Boolean)
 		return id ? structuredClone(this.entities.get(id)!) : null
 	}
-	async saveEntity(entity: StoredEntity, aliases: string[]) {
+	async saveEntity(entity: StoredEntity, keys: string[]) {
+		// One transaction in DynamoDB: nothing is written if a key already points elsewhere
+		const taken = keys.find((key) => this.aliases.has(key) && this.aliases.get(key) !== entity.id)
+		if (taken) throw new Error(`${taken} already points to another entity`)
 		this.entities.set(entity.id, structuredClone(entity))
-		for (const alias of aliases) if (!this.aliases.has(alias)) this.aliases.set(alias, entity.id)
+		for (const key of keys) this.aliases.set(key, entity.id)
 	}
 	async questionKeys(entityId: string) {
 		return new Set(this.questions.filter((question) => question.about === entityId).map((question) => question.textKey))
@@ -29,7 +33,7 @@ class FakeStore implements BankStore {
 		this.questions.push(structuredClone(question))
 	}
 	async saveSource(url: string, entityIds: string[]) {
-		if (!this.sources.has(url)) this.sources.set(url, entityIds)
+		this.sources.set(url, [...new Set([...(this.sources.get(url) ?? []), ...entityIds])])
 	}
 	async queue(ids: string[], priority: QueuePriority) {
 		this.queued.push({ ids: [...ids], priority })
@@ -45,7 +49,7 @@ const QUESTION = line({ type: 'question', about: 'despecha', kind: 'open', lang:
 const META = line({ type: 'meta', source: 'batch 1', model: 'some-model' })
 
 let ids = 0
-const deps = (dryRun = false) => ({ newId: (prefix: string) => `${prefix}_${++ids}`, now: () => 1_000, dryRun })
+const deps = (dryRun = false, allowedSites = ALLOWED_SITES) => ({ newId: (prefix: string) => `${prefix}_${++ids}`, now: () => 1_000, dryRun, allowedSites })
 const parsed = (...lines: string[]) => {
 	const result = parseImport(lines.join('\n'))
 	expect(result.errors).toEqual([])
@@ -64,6 +68,7 @@ describe('applyImport', () => {
 		expect(record).toMatchObject({ kind: EntityKind.Record, name: 'Motomami', year: 2022, artists: [artist.id] })
 		expect(song).toMatchObject({ kind: EntityKind.Song, name: 'Despechá', artists: [artist.id], records: [record.id] })
 		expect(store.aliases.get(aliasKey(EntityKind.Song, 'Rosalía', 'Despechá'))).toBe(song.id)
+		expect(store.entities.get(song.id)).not.toHaveProperty('ref')
 
 		expect(store.questions).toEqual([{
 			id: expect.stringMatching(/^q_/), about: song.id, related: [record.id, artist.id], kind: QuestionKind.Open, lang: 'es',
@@ -134,6 +139,68 @@ describe('applyImport', () => {
 		const twice = line({ type: 'song', ref: 'despecha-2', name: 'DESPECHÁ - Single', artists: ['rosalia'] })
 		const report = await applyImport(parsed(ARTIST, RECORD, SONG, twice), new FakeStore(), deps(true))
 		expect(report).toMatchObject({ entitiesCreated: 3, entitiesReused: 1, entitiesQueued: 3 })
+	})
+
+	const MBID = '22222222-2222-4222-8222-222222222222'
+	it.each([
+		['the same song twice by alias', [ARTIST, RECORD, SONG, line({ type: 'song', ref: 'd2', name: 'DESPECHÁ - Single', artists: ['rosalia'] })]],
+		['the same artist twice by MusicBrainz id, under two names', [
+			line({ type: 'artist', ref: 'a1', name: 'Rosalía', mbid: MBID }), line({ type: 'artist', ref: 'a2', name: 'La Rosalía', mbid: MBID }),
+			line({ type: 'song', ref: 's', name: 'Despechá', artists: ['a2'] }),
+		]],
+		['a title track and its album', [ARTIST, RECORD, TITLE_TRACK]],
+		['a question repeated in the file', [ARTIST, RECORD, SONG, QUESTION, QUESTION.replace('vídeo', 'VIDEO')]],
+	])('reports the same on a dry run as on a real run: %s', async (_name, lines) => {
+		const dry = await applyImport(parsed(...lines), new FakeStore(), deps(true))
+		const real = await applyImport(parsed(...lines), new FakeStore(), deps())
+		expect({ ...dry, dryRun: false }).toEqual(real)
+	})
+
+	it('finds a stored entity by its MusicBrainz id and links the file\'s songs to it', async () => {
+		const store = new FakeStore()
+		await applyImport(parsed(line({ type: 'artist', ref: 'a', name: 'Rosalía', mbid: MBID })), store, deps())
+		await applyImport(parsed(line({ type: 'artist', ref: 'b', name: 'La Rosalía', mbid: MBID }), line({ type: 'song', ref: 's', name: 'Despechá', artists: ['b'] })), store, deps())
+		const [artist, song] = [...store.entities.values()]
+		expect(store.entities.size).toBe(2)
+		expect(song.artists).toEqual([artist.id])
+		expect(store.aliases.get(aliasKey(EntityKind.Artist, 'La Rosalía'))).toBe(artist.id)
+	})
+
+	it('fills a stored entity\'s links only when it has none', async () => {
+		const store = new FakeStore()
+		await applyImport(parsed(ARTIST, line({ type: 'song', ref: 'despecha', name: 'Despechá', artists: ['rosalia'] })), store, deps())
+		await applyImport(parsed(ARTIST, RECORD, SONG), store, deps())
+		const song = [...store.entities.values()].find((entity) => entity.kind === EntityKind.Song)!
+		const record = [...store.entities.values()].find((entity) => entity.kind === EntityKind.Record)!
+		expect(song.records).toEqual([record.id])
+	})
+
+	it('queues each entity once, new and reused alike', async () => {
+		const store = new FakeStore()
+		await applyImport(parsed(ARTIST), store, deps())
+		await applyImport(parsed(ARTIST, RECORD, SONG), store, deps())
+		expect(store.queued[1].ids).toHaveLength(3)
+	})
+
+	it('fails rather than create a duplicate when another writer took the alias meanwhile', async () => {
+		const store = new FakeStore()
+		await applyImport(parsed(ARTIST), store, deps())
+		const stale = Object.assign(Object.create(store) as FakeStore, { findEntity: async () => null })
+		await expect(applyImport(parsed(ARTIST), stale, deps())).rejects.toThrow('already points to another entity')
+	})
+
+	it('flags sites by host, so another Wikipedia is off the list', async () => {
+		const store = new FakeStore()
+		const fr = line({ type: 'question', about: 'despecha', kind: 'open', lang: 'es', text: '¿Quién?', answer: 'Alguien', sources: ['https://fr.wikipedia.org/wiki/X'] })
+		await applyImport(parsed(ARTIST, RECORD, SONG, fr), store, deps())
+		expect(store.questions[0].offList).toBe(true)
+	})
+
+	it('uses the allowed list it is given, so a site the admin added is not flagged', async () => {
+		const store = new FakeStore()
+		const offList = line({ type: 'question', about: 'despecha', kind: 'open', lang: 'es', text: '¿Quién?', answer: 'Alguien', sources: ['https://example.com/x'] })
+		await applyImport(parsed(ARTIST, RECORD, SONG, offList), store, deps(false, [...ALLOWED_SITES, 'example.com']))
+		expect(store.questions[0].offList).toBe(false)
 	})
 
 	it('refuses a file that did not validate', async () => {

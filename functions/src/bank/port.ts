@@ -56,14 +56,21 @@ export interface StoredQuestion {
 }
 
 export interface BankStore {
-	/** By MusicBrainz id first, then by alias */
-	findEntity(mbid: string | undefined, alias: string): Promise<StoredEntity | null>
-	/** Writes the entity whole and adds the aliases that don't point anywhere yet */
-	saveEntity(entity: StoredEntity, aliases: string[]): Promise<void>
+	/**
+	 * The entity the first matching key points to (keys are pointer items: `mbid#…` and
+	 * `alias#…`). An entity merged into another resolves to the one that survived.
+	 */
+	findEntity(keys: string[]): Promise<StoredEntity | null>
+	/**
+	 * One transaction: writes the entity's fields (leaving alone fields this type doesn't carry,
+	 * such as a merge pointer) and makes every key point to it. It fails, writing nothing, when a
+	 * key already points to another entity, so two writers can't silently make a duplicate.
+	 */
+	saveEntity(entity: StoredEntity, keys: string[]): Promise<void>
 	/** The `textKey` of every question stored for the entity, whatever its status */
 	questionKeys(entityId: string): Promise<Set<string>>
 	saveQuestion(question: StoredQuestion): Promise<void>
-	/** Adds the page to the inventory of sources as imported, unless it is there already */
+	/** Adds the page to the inventory of sources as imported, or adds these entities to it if it is there already */
 	saveSource(url: string, entityIds: string[]): Promise<void>
 	queue(entityIds: string[], priority: QueuePriority): Promise<void>
 }
