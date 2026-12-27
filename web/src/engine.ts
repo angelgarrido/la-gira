@@ -56,6 +56,28 @@ interface Performance {
 
 export const defaultOptions = (): GiraOptions => ({ category: 0, length: 'medium' })
 
+/** Bump whenever `SavedGira` changes shape, so an older save is dropped instead of misread */
+export const SAVE_FORMAT = 1
+/** What a reloaded host screen needs to carry on: the snapshot plus the engine's private state */
+export interface SavedGira {
+	format: number
+	snap: GiraSnapshot
+	pool: Track[]
+	deck: Track[]
+	known: Track[]
+	answer: Answer | null
+	plan: Performance[]
+	acted: [number, number][]
+	lastMini?: MiniId
+	finishers: number[]
+	fxId: number
+}
+/**
+ * A restored game jumps its version and effect ids this far ahead: if the page died without a
+ * last save, the pads may have seen newer ones, and they drop anything older than what they saw
+ */
+const RESTORE_JUMP = 10_000
+
 export class Gira {
 	readonly snap: GiraSnapshot
 	private pool: Track[] = []
@@ -72,11 +94,78 @@ export class Gira {
 	private epoch = 0
 	private fxId = 0
 	private pendingFx: Fx[] = []
+	/** The whole state at the start of a step that waits (loading an item, moving the tokens) */
+	private checkpoint: SavedGira | null = null
 
-	constructor(private readonly deps: Deps, room: string) {
+	constructor(private readonly deps: Deps, room: string, saved?: SavedGira) {
+		if (saved) {
+			this.snap = saved.snap
+			this.load(saved)
+			return
+		}
 		this.snap = { game: 'gira', v: 0, room, clock: 0, phase: 'lobby', opts: defaultOptions(), players: [], board: [], round: 0 }
 		this.addPlayer()
 		this.addPlayer()
+	}
+
+	// ── Saving and restoring (a reload of the host screen) ──────────────────────
+
+	/**
+	 * Everything a reload needs. A step half done (an item loading, tokens half moved) can't be
+	 * resumed where it stopped, so a save taken during one goes back to the start of that step.
+	 */
+	save(): SavedGira {
+		if (!this.checkpoint) return this.capture()
+		const saved = structuredClone(this.checkpoint)
+		Object.assign(saved, { fxId: this.fxId })
+		saved.snap.v = this.snap.v
+		return saved
+	}
+
+	private capture(): SavedGira {
+		return structuredClone({
+			format: SAVE_FORMAT, snap: this.snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer,
+			plan: this.plan, acted: [...this.acted], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
+		})
+	}
+
+	/** Runs a step that waits, keeping a checkpoint for saves taken while it runs (nested steps share it) */
+	private async step(run: () => Promise<void>) {
+		const outer = !this.checkpoint
+		if (outer) this.checkpoint = this.capture()
+		try {
+			await run()
+		} finally {
+			if (outer) this.checkpoint = null
+		}
+	}
+
+	/** A game from a save, or null when the data is not a save this version can read */
+	static restore(deps: Deps, data: unknown): Gira | null {
+		const saved = data as Partial<SavedGira> | null
+		if (!saved || typeof saved !== 'object' || saved.format !== SAVE_FORMAT || saved.snap?.game !== 'gira') return null
+		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.finishers]
+		if (!lists.every(Array.isArray) || typeof saved.snap.room !== 'string') return null
+		return new Gira(deps, saved.snap.room, saved as SavedGira)
+	}
+
+	private load(saved: SavedGira) {
+		this.pool = saved.pool
+		this.deck = saved.deck
+		this.known = saved.known
+		this.answer = saved.answer
+		this.plan = saved.plan
+		this.acted = new Map(saved.acted)
+		this.lastMini = saved.lastMini
+		this.finishers = saved.finishers
+		this.fxId = saved.fxId + RESTORE_JUMP
+		const s = this.snap
+		s.v += RESTORE_JUMP
+		s.fx = undefined // they were already shown before the reload
+		// Whatever was waiting on a timer or a download before the reload starts again
+		if (s.phase === 'loading') s.phase = 'lobby'
+		if (s.act?.state === 'running') Object.assign(s.act, { state: 'ready', endsAt: undefined, strokes: [] })
+		if (s.phase === 'dice' && s.dice?.length && s.dice.every((roll) => roll.value !== undefined)) void this.move()
 	}
 
 	// ── Lobby ───────────────────────────────────────────────────────────────────
@@ -198,7 +287,11 @@ export class Gira {
 		if (cmd.a === 'go' && mini.id) return this.startMini(mini.id)
 	}
 
-	private async startMini(id: MiniId) {
+	private startMini(id: MiniId) {
+		return this.step(() => this.runMini(id))
+	}
+
+	private async runMini(id: MiniId) {
 		const s = this.snap
 		this.lastMini = id
 		for (const player of s.players) player.points = 0
@@ -207,7 +300,11 @@ export class Gira {
 		await this.nextItem()
 	}
 
-	private async nextItem() {
+	private nextItem() {
+		return this.step(() => this.runItem())
+	}
+
+	private async runItem() {
 		const s = this.snap
 		const mini = s.mini!
 		this.epoch++
@@ -521,7 +618,11 @@ export class Gira {
 		if (dice.every((roll) => roll.value !== undefined)) void this.move()
 	}
 
-	private async move() {
+	private move() {
+		return this.step(() => this.runMove())
+	}
+
+	private async runMove() {
 		const s = this.snap
 		s.phase = 'move'
 		s.move = { log: [], done: false }
@@ -616,7 +717,11 @@ export class Gira {
 	}
 
 	/** After the board has moved: someone at the goal plays the final encore, or a new round starts */
-	private async afterMove() {
+	private afterMove() {
+		return this.step(() => this.runAfterMove())
+	}
+
+	private async runAfterMove() {
 		const s = this.snap
 		const goal = s.board.length - 1
 		// A failed encore sends its player back, so check who is still standing on the goal
