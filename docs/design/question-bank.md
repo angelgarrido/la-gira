@@ -253,7 +253,8 @@ All in the existing `Data` table (pk/sk), next to the rooms:
 | Item | pk | sk |
 | --- | --- | --- |
 | Entity | `entity#<id>` | `meta` |
-| Alias | `alias#<normalised artist\|title>` | `meta` |
+| Alias | `alias#<kind>#<normalised artist\|title>` | `meta` |
+| MusicBrainz pointer | `mbid#<mbid>` | `meta` |
 | Fact | `entity#<id>` | `fact#<id>` |
 | Question | `entity#<id>` | `q#<id>` |
 | Lyric passage | `entity#<song id>` | `lyric#<id>` |
@@ -262,9 +263,11 @@ All in the existing `Data` table (pk/sk), next to the rooms:
 | Template votes | `template#<name>` | `votes` |
 | Settings (kill switch, cap, weights) | `bank` | `settings` |
 
-A question item holds: `kind`, `lang`, `text`, `answer`, `options`, `about`, `related`, `facts` (fact ids), `sources` (URLs and sites), `topic`, `refersTo`, `expiresAt`, `status` (`Active`, `Hidden`, `Deleted`), `model`, `prompt`, `difficulty` (estimated), `createdBy` (`pipeline` or `admin`), `createdAt`, `editedAt`, `shown`, `asked`, `correct`, `likes`, `dislikes`, `wrong`.
+A question item holds: `kind`, `lang`, `text`, `answer`, `options`, `about`, `related`, `facts` (fact ids), `sources` (URLs and sites), `topic`, `refersTo`, `expiresAt`, `status` (`Active`, `Hidden`, `Deleted`), `model`, `prompt`, `difficulty` (estimated), `createdBy` (`pipeline`, `admin` or `import`), `createdAt`, `editedAt`, `shown`, `asked`, `correct`, `likes`, `dislikes`, `wrong`.
 
-One read per entity (`pk = entity#<id>`) brings its questions, facts and passages together, which is what the game start needs. The admin search starts as a filtered scan: at a few thousand questions it costs nothing. A secondary index (by status and date) comes when the bank is large enough to need it.
+One read per entity (`pk = entity#<id>`) brings its questions, facts and passages together, which is what the game start needs. Aliases and MusicBrainz pointers are small items that point to an entity, so finding one needs no index or scan; an entity and its pointers are written in one transaction that fails if a pointer already points elsewhere, so two writers can't make a duplicate. The kind is part of the alias, so a title track and its album («Motomami») stay two entities.
+
+Queue priorities, highest first: `admin` («Buscar ahora»), `game`, `nightly`, `seed` (imports and seed lists). The admin search starts as a filtered scan: at a few thousand questions it costs nothing. A secondary index (by status and date) comes when the bank is large enough to need it.
 
 ## Import
 
