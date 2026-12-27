@@ -54,7 +54,7 @@ Es una carretera con curvas que sube hasta el estadio. Las fichas saltan de casi
 ## Música
 
 - **La fuente se elige al crear la partida: Deezer o iTunes.** Las dos dan fragmentos de 30 segundos y portadas, y el navegador las llama directamente, sin clave.
-  - **Deezer** (JSONP): listas editoriales, también por décadas. Las direcciones de los fragmentos caducan a los pocos minutos, así que se piden justo antes de usarlas.
+  - **Deezer** (JSONP): primero música española (clásicos, los 80, los 90, los 2000, pop y rock 2000-2010), luego «Lo que suena ahora en España» (la lista de éxitos de hoy, de cualquier país) y listas internacionales por décadas. Las españolas son listas públicas hechas por usuarios de Deezer, porque sus editores no tienen listas españolas por décadas: si una desaparece, la partida avisa de que Deezer no la ha devuelto. Las direcciones de los fragmentos caducan a los pocos minutos, así que se piden justo antes de usarlas.
   - **iTunes** (listas «top canciones» de España por género): no tiene listas por décadas. Sus fragmentos no caducan.
 - Al desvelar la respuesta sale un botón para comprar o escuchar la canción entera (Apple Music o Deezer). Con iTunes se indica «Fragmento cortesía de iTunes», como piden sus condiciones.
 - **LRCLIB** da las letras. Si una canción no tiene letra, la prueba cambia a otra.
