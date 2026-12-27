@@ -78,17 +78,26 @@ npm run build
 
 ## Desplegar
 
-Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. El único secreto es `SecretRoomTokenKey` (ver `.secrets.template`).
+Cuenta AWS de Moviola, perfil `moviola-temp`, región `eu-west-3`. Dominio: `lagira.agp.cat` en `prod` y `{stage}.lagira.agp.cat` en el resto. Los secretos son `SecretRoomTokenKey` y `SecretAdminKey` (ver `.secrets.template`).
 
 ```bash
 npm run sso                          # inicio de sesión de AWS
-cp .secrets.template .secrets.dev    # y rellena SecretRoomTokenKey (openssl rand -hex 32)
+cp .secrets.template .secrets.dev    # y rellena las dos claves (openssl rand -hex 32)
 npm run deploy:dev                   # carga .secrets.dev y despliega el stage dev
 ```
 
 Para producción: `.secrets.prod` y `npm run deploy:prod`. `npm run remove` borra un stage.
 
-El servidor solo crea salas y firma los tokens de los mandos; no guarda nada. La partida vive en la pantalla.
+El servidor crea salas y firma los tokens de los mandos. Solo guarda, en una tabla, el código y la hora de cada sala mientras sus tokens valen (12 horas) y los códigos bloqueados; nada personal. La partida vive en la pantalla.
+
+### Administración
+
+La página oculta `/?admin` pide la clave `SecretAdminKey` y muestra las salas abiertas, con su código y la hora a la que se crearon. Desde ahí se puede:
+
+- **Cerrar una sala:** se acaba su partida, la pantalla y los mandos lo ven al momento y nadie puede volver a entrar. Las conexiones que siguieran abiertas se cortan en menos de 5 minutos.
+- **Bloquear un código:** además de cerrarla, ese código no se vuelve a dar nunca.
+
+Necesita el servidor desplegado: en modo demostración o sin servidor no hay nada que administrar.
 
 ## Estructura
 

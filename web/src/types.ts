@@ -172,4 +172,21 @@ export type GiraCommand =
 export const SCREEN = -1
 
 /** What travels from a pad to the host screen */
+/** Same values as in functions/src/rooms.ts (web and functions share no code: keep both in sync) */
+export enum RoomStatus {
+	Open = 'open',
+	Closed = 'closed',
+}
+export enum AdminAction {
+	Close = 'close',
+	Block = 'block',
+}
+/** What the admin's «close» sends to a room; same shape as in functions/src/notify.ts */
+export enum RoomNotice {
+	Closed = 'closed',
+}
+export interface RoomClosed {
+	t: RoomNotice.Closed
+}
+
 export type PadMessage = { t: 'hello'; pad: string; player: number | null } | { t: 'cmd'; pad: string; player: number; cmd: GiraCommand }

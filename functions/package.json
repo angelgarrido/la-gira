@@ -2,6 +2,13 @@
   "name": "@la-gira/functions",
   "private": true,
   "type": "module",
-  "dependencies": { "sst": "4.17.1" },
-  "devDependencies": { "@types/aws-lambda": "^8.10.145", "@types/node": "^22.0.0" }
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1197.0",
+    "@aws-sdk/client-iot-data-plane": "^3.1197.0",
+    "sst": "4.17.1"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^22.0.0"
+  }
 }

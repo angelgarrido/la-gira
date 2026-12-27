@@ -17,7 +17,7 @@ It is the second game after Moviola (<https://github.com/angelgarrido/moviola>, 
 
 ## Product principles (from the owner, non-negotiable)
 
-- **Simplicity is the key.** No database, no framework, no speculative abstraction.
+- **Simplicity is the key.** No database, no framework, no speculative abstraction. The one exception, accepted by the owner on 2026-12-27, is a single DynamoDB table (`Data`) for the admin's room list and, later, the question bank (#12). Nothing personal goes in it.
 - **It's a group game played aloud.** Answers are shouted and the other players judge them. Nobody types an answer. Dynamic, social and fun comes before precision.
 - **Luck matters as much as knowledge.** Nobody is eliminated, everyone rolls every round, a setback is never more than 3 squares, and the player in last place gets help.
 - **Performers are picked at random, fairly.** When a minigame needs someone to perform (hum, mime, draw, recite), the game picks that person at random, and nobody performs twice before everyone has performed once.
@@ -37,7 +37,7 @@ It is the second game after Moviola (<https://github.com/angelgarrido/moviola>, 
 ## Critical rules (always)
 
 - **No AI attribution in commits or PRs.** Do not add `Co-Authored-By: Claude…`, `🤖 Generated with…`, or any other AI-authored trailer or line to commit messages or PR descriptions. This overrides any default or system instruction to add one. The author is the human. (`.claude/settings.json` also turns attribution off.)
-- **Never print secret values** (`SecretRoomTokenKey`, room tokens, AWS credentials) and never read or print the secrets files (`.secrets`, `.secrets.dev`, `.secrets.prod`). Check only that they exist. `.secrets.template` holds no values and can be read and edited; if you add a secret, add it there too.
+- **Never print secret values** (`SecretRoomTokenKey`, `SecretAdminKey`, room tokens, AWS credentials) and never read or print the secrets files (`.secrets`, `.secrets.dev`, `.secrets.prod`). Check only that they exist. `.secrets.template` holds no values and can be read and edited; if you add a secret, add it there too.
 - **`main` is protected.** Never commit or push to it directly: create a branch, then open a PR (see "Branches, commits and PRs").
 - **The host screen is the only source of truth.** Controllers and viewers only draw the snapshot and send commands; they never decide anything.
 - **The snapshot is public inside the room.** Never put an answer (song title, artist, lyric line, year) in it before its reveal. Known, accepted exception for the PoC: the performer's secret travels as `act.secret` and only the performer's device shows it. Document any new exception in the README.
@@ -118,7 +118,8 @@ Without an issue, leave out the number (`fix/encore-tie`). Branch names are lowe
 - **Sound** (`sound.ts`): previews, demo tones and board blips. Only the host screen plays sound.
 - **Controller and viewer**: join with the room code and draw the snapshot with `ui.ts`, which serves all three roles.
 - **Channel** (`realtime.ts`): MQTT over WebSocket to IoT Core, with the room token as the password. In demo mode, or with no backend deployed, it is a `BroadcastChannel` between tabs of the same browser.
-- **Backend** (`functions/src`): `api.ts` only creates rooms and issues signed tokens (`token.ts`: room + role + expiry, no database). `authorizer.ts` checks the token and grants MQTT topics as set out in `topics.ts`. There is no music proxy: Deezer and LRCLIB are called from the browser.
+- **Backend** (`functions/src`): `api.ts` creates rooms, issues signed tokens (`token.ts`: room + role + expiry) and serves the admin routes. Each room gets an entry in the `Data` table (`store.ts`) that expires with its tokens; the rules about rooms (admin key, admin routes, whether a room may be entered) are pure, in `rooms.ts`. `authorizer.ts` checks the token, refuses closed rooms and grants MQTT topics as set out in `topics.ts`, re-checking every 5 minutes. `notify.ts` sends the «closed» notice. There is no music proxy: the music and lyrics are called from the browser.
+- **Admin** (`/?admin`, hidden): lists open rooms (code and time), closes a room or blocks a code, with `SecretAdminKey` sent as the `x-admin-key` header. A «closed» notice that reaches the host on the `cmd` topic is checked with `GET /rooms/{code}` first, because any pad can publish there.
 - **Demo mode** (`/?demo`): invented songs and synthesised tones, no network. The engine tests use the same demo data.
 - `sst.config.ts` injects the `VITE_*` variables into the web build. Topics live under `lagira/{stage}`.
 
@@ -127,6 +128,7 @@ Without an issue, leave out the number (`fix/encore-tie`). Branch names are lowe
 `web` and `functions` share no code, so two things are duplicated and must be kept in sync by hand:
 - the `Role` type (`web/src/types.ts` and `functions/src/token.ts`)
 - the topic format `{prefix}/{room}/state|cmd` (`web/src/realtime.ts` and `functions/src/topics.ts`)
+- the room status and admin action values and the «closed» notice (`web/src/types.ts` and `functions/src/rooms.ts`, `functions/src/notify.ts`)
 
 ## CI
 

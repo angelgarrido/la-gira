@@ -38,7 +38,7 @@ Nothing has been deployed. Shares Moviola's account and profile.
 | Stages | `dev`, `prod`, and personal stages |
 | Tags on every resource | `project=la-gira`, `owner=angelgarrido`, `managed_by=sst`, `environment=<stage>` |
 
-Resources for each stage (defined in `sst.config.ts`, not deployed yet): `Web` (`sst.aws.StaticSite`), `Api` (`sst.aws.Function`, rooms and tokens only) and `Realtime` (`sst.aws.Realtime`, topics under `lagira/<stage>`).
+Resources for each stage (defined in `sst.config.ts`, not deployed yet): `Web` (`sst.aws.StaticSite`), `Api` (`sst.aws.Function`: rooms, tokens and the admin routes), `Realtime` (`sst.aws.Realtime`, topics under `lagira/<stage>`; the authorizer re-checks every 5 minutes) and `Data` (`sst.aws.Dynamo`, the one table: an entry per room that DynamoDB deletes when its tokens expire, and blocked codes; nothing personal).
 
 ## Domains
 
@@ -54,6 +54,7 @@ DNS is the Route 53 zone `agp.cat` that Moviola already uses (see Moviola's inve
 | Name | Used by | Stored in |
 | --- | --- | --- |
 | `SecretRoomTokenKey` | `Api`, `Realtime` authorizer (signs and checks room tokens) | SST secret per stage, loaded from `.secrets.<stage>`. Must differ from Moviola's. |
+| `SecretAdminKey` | `Api` (admin routes, sent by `/?admin` as `x-admin-key`) | SST secret per stage, loaded from `.secrets.<stage>`. Whoever has it can close any room of that stage. |
 
 Local files `.secrets`, `.secrets.dev` and `.secrets.prod` are ignored by git; `.secrets.template` lists the keys.
 
