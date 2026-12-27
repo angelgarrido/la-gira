@@ -409,7 +409,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 			if (iAnswer || !canAct) return '<p class="status">Los demás deciden si vale…</p>'
 			return `<p class="status">¿Ha acertado ${named(answering)}?</p><div class="row">${button('judge', 'Acertó', neutral, 'primary', 'data-ok="1"')}${button('judge', 'Falló', neutral, 'ghost', 'data-ok="0"')}</div>`
 		}
-		const buzzers = s.players.filter(mine).map((player) => `<button class="buzzer" data-act="buzz" data-player="${player.id}" style="--c:${player.color}"><b>¡Lo sé!</b>${ctx.role === 'host' ? `<small>${esc(player.name)}</small>` : ''}</button>`).join('')
+		// In a duel only the two rivals get a buzzer; the encore is never a duel
+		const duel = buzz.bis === undefined ? s.mini?.duel : undefined
+		const mayBuzz = (player: Player) => mine(player) && (!duel || duel.includes(player.id))
+		const buzzers = s.players.filter(mayBuzz).map((player) => `<button class="buzzer" data-act="buzz" data-player="${player.id}" style="--c:${player.color}"><b>¡Lo sé!</b>${ctx.role === 'host' ? `<small>${esc(player.name)}</small>` : ''}</button>`).join('')
 		const more = buzz.step < buzz.steps - 1 && canAct ? button('more', `Más pista (valdrá ${[3, 2, 1][buzz.step + 1]})`, neutral) : ''
 		return `<p class="status">Vale <b>${buzz.value}</b> ${buzz.value === 1 ? 'punto' : 'puntos'}. Quien falle pierde 1 y nadie más puede responder.</p>
 			<div class="buzzers">${buzzers}</div><div class="row">${more}${again}${canAct ? button('giveup', 'Nadie lo sabe', neutral) : ''}</div>`
