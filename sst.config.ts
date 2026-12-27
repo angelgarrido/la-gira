@@ -64,7 +64,8 @@ export default $config({
 			path: 'web',
 			edge: {
 				viewerResponse: {
-					injection: contentSecurityPolicy.apply((csp) => `event.response.headers['content-security-policy-report-only'] = { value: ${JSON.stringify(csp)} };`),
+					// frame-ancestors does nothing in a report-only header, so framing is refused separately until the policy is enforced
+					injection: contentSecurityPolicy.apply((csp) => `event.response.headers['content-security-policy-report-only'] = { value: ${JSON.stringify(csp)} }; event.response.headers['x-frame-options'] = { value: 'DENY' };`),
 				},
 			},
 			build: { command: 'npm run build', output: 'dist' },

@@ -6,6 +6,7 @@ import { characterSvg } from './characters'
 import { demoMusic } from './demo'
 import { Gira, type SavedGira } from './engine'
 import { CATEGORY_NAMES, realMusic } from './music'
+import { padCommand } from './pads'
 import { type Channel, openChannel } from './realtime'
 import { playBlip, playClip } from './sound'
 import { AdminAction, BoardLength, type GiraOptions, type GiraSnapshot, MusicProvider, type PadMessage, type RoomClosed, RoomNotice, RoomStatus } from './types'
@@ -161,8 +162,9 @@ async function host(session: Session, resume?: StoredGame) {
 		if (message.t === 'hello') {
 			countPads()
 			channel?.publish(structuredClone(game.snap)) // a newcomer needs the state right away
-		} else if (message.t === 'cmd') {
-			void game.command(message.player, message.cmd)
+		} else {
+			const command = padCommand(message)
+			if (command) void game.command(command.player, command.cmd)
 		}
 	}
 
