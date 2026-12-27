@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEMO_TRACKS, demoMusic } from '../demo'
 import { ACT_MS, ACT_POINTS, AUDIO_SECONDS, BIS_PENALTY, BUZZ_ITEMS, CHOOSER_EVERY, DICE, Gira, MAX_PLAYERS, STEAL_STEPS, STEP_VALUES, WRONG_BUZZ } from '../engine'
 import { venueOf } from '../board'
-import { type GiraSnapshot, type MiniId, type MusicSource, SCREEN, type Square } from '../types'
+import { BoardLength, type GiraSnapshot, type MiniId, MusicProvider, type MusicSource, SCREEN, type Square } from '../types'
 import { manualClock, seeded } from './helpers'
 
 async function newGame(players = 4, music: MusicSource = demoMusic, seed = 11) {
@@ -51,14 +51,14 @@ describe('lobby', () => {
 		game.renamePlayer(1, '   ')
 		game.cycleAvatar(0)
 		game.setPads({ 1: 2 })
-		game.setOptions({ length: 'short' })
+		game.setOptions({ length: BoardLength.Short })
 		game.removeLastPlayer()
 		expect(game.snap.players).toHaveLength(2)
 		expect(game.snap.players[0].name).toBe('Lola')
 		expect(game.snap.players[1].name).not.toBe('')
 		expect(game.snap.players[0].avatar).not.toBe(before)
 		expect(game.snap.players.map((p) => p.pads)).toEqual([0, 2])
-		expect(game.snap.opts.length).toBe('short')
+		expect(game.snap.opts.length).toBe(BoardLength.Short)
 	})
 })
 
@@ -107,6 +107,24 @@ describe('starting a game', () => {
 })
 
 describe('buzzer minigames', () => {
+	it('starts the game with the music of the chosen provider', async () => {
+		const asked: unknown[][] = []
+		const music: MusicSource = { ...demoMusic, tracks: async (...args) => { asked.push(args); return DEMO_TRACKS } }
+		const game = new Gira({ music, sleep: async () => {}, now: () => 0, random: seeded(2), onChange: () => {} }, 'TEST1')
+		game.setOptions({ provider: MusicProvider.ITunes, category: 2 })
+		await game.start()
+		expect(asked).toEqual([[2, MusicProvider.ITunes]])
+	})
+
+	it('the link to buy or hear the song arrives only with the reveal', async () => {
+		const linked: MusicSource = { ...demoMusic, tracks: async () => DEMO_TRACKS.map((t) => ({ ...t, link: `https://music.apple.com/es/song/${t.id}` })) }
+		const { game, s } = await newGame(3, linked)
+		await play(game, 'fragmento')
+		expect(JSON.stringify(s)).not.toContain('music.apple.com')
+		await game.command(SCREEN, { a: 'giveup' })
+		expect(s.buzz!.answer!.link).toMatch(/^https:\/\/music\.apple\.com\/es\/song\/\d+$/)
+	})
+
 	it('keeps the answer out of the snapshot until someone checks it', async () => {
 		const { game, snapshots, s } = await newGame()
 		await play(game, 'fragmento')

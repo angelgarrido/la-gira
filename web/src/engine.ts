@@ -5,7 +5,7 @@ import { BOARD_SIZES, type Surprise, drawSurprise, generateBoard, shortcutFits, 
 import { MINIS, MINI_IDS } from './minis'
 import { AVATARS, PLAYER_COLORS, freshAvatar, stageName } from './names'
 import { TIMELINE_SONGS, gapLyrics, makeQuestion, pickTimeline, recitalLines } from './quiz'
-import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
+import { type Answer, type DiceRoll, type Fx, type GiraCommand, type GiraOptions, type GiraSnapshot, type MiniId, MusicProvider, BoardLength, type MusicSource, type Player, SCREEN, type Square, type Tone, type Track } from './types'
 
 export const MAX_PLAYERS = 8
 export const MIN_PLAYERS = 2
@@ -57,7 +57,7 @@ interface Performance {
 	mode: 'team' | 'all'
 }
 
-export const defaultOptions = (): GiraOptions => ({ category: 0, length: 'medium' })
+export const defaultOptions = (): GiraOptions => ({ provider: MusicProvider.Deezer, category: 0, length: BoardLength.Medium })
 
 /** Bump whenever `SavedGira` changes shape, so an older save is dropped instead of misread */
 export const SAVE_FORMAT = 1
@@ -232,7 +232,7 @@ export class Gira {
 		s.error = undefined
 		this.emit()
 		try {
-			this.pool = await this.deps.music.tracks(s.opts.category)
+			this.pool = await this.deps.music.tracks(s.opts.category, s.opts.provider)
 			if (this.pool.length < MIN_TRACKS) throw new Error('Esa lista tiene muy pocas canciones para jugar.')
 		} catch (error) {
 			s.phase = 'lobby'
@@ -360,15 +360,15 @@ export class Gira {
 			buzz = { prompt: 'De la más antigua a la más nueva', stimulus: { kind: 'timeline', songs }, steps: 1 }
 		} else if (id === 'quiz') {
 			const question = makeQuestion(track, this.known, this.deps.random)
-			this.answer = { text: question.answer, cover }
+			this.answer = { text: question.answer, cover, link: track.link }
 			buzz = { prompt: 'Quiz relámpago', stimulus: { kind: 'question', text: question.text }, steps: 1 }
 		} else if (id === 'letra' && lyric) {
-			this.answer = { text: lyric.track.title, detail: lyric.track.artist, cover: lyric.track.cover, lines: lyric.full }
+			this.answer = { text: lyric.track.title, detail: lyric.track.artist, cover: lyric.track.cover, lines: lyric.full, link: lyric.track.link }
 			buzz = { prompt: 'Decid la letra entera', stimulus: { kind: 'lyrics', lines: lyric.gapped }, steps: 1 }
 		} else if (id === 'portada') {
 			const showArtist = !!track.artistPicture && this.deps.random() < 0.4
 			const url = showArtist ? track.artistPicture : cover
-			this.answer = showArtist ? { text: track.artist, cover: url } : { text: track.album, detail: track.artist, cover: url }
+			this.answer = showArtist ? { text: track.artist, cover: url, link: track.link } : { text: track.album, detail: track.artist, cover: url, link: track.link }
 			const tiles = shuffle(Array.from({ length: PUZZLE_TILES }, (_, i) => i), this.deps.random)
 			buzz = {
 				prompt: showArtist ? '¿Quién es?' : '¿De quién es este disco?',
@@ -377,7 +377,7 @@ export class Gira {
 			}
 		} else {
 			// Fragmento relámpago, and the fallback when a song has no lyrics to play with
-			this.answer = { text: track.title, detail: track.artist, cover }
+			this.answer = { text: track.title, detail: track.artist, cover, link: track.link }
 			const single = bis !== undefined
 			buzz = {
 				prompt: '¿Qué canción es?',
@@ -518,7 +518,7 @@ export class Gira {
 	private async setupAct(id: MiniId, performance: Performance) {
 		const s = this.snap
 		const track = await this.drawTrack()
-		this.answer = { text: track.title, detail: track.artist, cover: track.cover }
+		this.answer = { text: track.title, detail: track.artist, cover: track.cover, link: track.link }
 		let kind = id
 		let secret = [track.title, track.artist]
 		if (id === 'recitala') {

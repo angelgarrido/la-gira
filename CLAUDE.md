@@ -151,6 +151,8 @@ The logo (the world as a wheel, its rim a skyline of landmarks, with a microphon
 
 Tabs for indentation, no semicolons, single quotes. Relative imports in `functions/` use the `.js` extension.
 
+Fixed sets of values (options, statuses, actions, message kinds) are string enums (`MusicProvider.ITunes`, `BoardLength.Medium`), declared in `types.ts` (or the backend module that owns them), never string unions or bare strings in code. Older string unions (minigame ids, square kinds, phases, roles) are converted when touched. Their string values travel in snapshots and saves, so never change an existing value. Values that arrive as text (storage, form fields) are checked against the enum before use.
+
 ## Deployment
 
 Profile `moviola-temp`, region `eu-west-3`, stages `dev` and `prod`, SST app name `lagira`. Domains `lagira.agp.cat` (prod) and `{stage}.lagira.agp.cat`. Nothing has been deployed or tested against AWS.

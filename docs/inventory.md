@@ -63,6 +63,7 @@ Local files `.secrets`, `.secrets.dev` and `.secrets.prod` are ignored by git; `
 | Service | Used for | Notes |
 | --- | --- | --- |
 | Deezer API | Editorial playlists, 30-second previews, covers | Called from the browser with JSONP (no CORS headers). Preview URLs are signed and expire in about 15 minutes. No registered app. See "Terms of use" below: the current use does not comply. |
+| iTunes RSS feeds | Spain's «top songs» charts by genre: 30-second previews, covers, release dates, Apple Music links | `fetch` from the browser (CORS `*`), one call per category, no key. Terms: previews only to promote the music, with a link to the song and the credit «cortesía de iTunes»; streamed, never cached. Chosen by the owner on 2026-12-27 accepting the risk of the «no independent entertainment» clause while Apple is asked. <https://performance-partners.apple.com/search-api> |
 | LRCLIB | Lyrics | `fetch` from the browser, identified with the `Lrclib-Client` header as its docs require. Rate limit about 45 requests a minute per IP (90 when identified). Lyrics are copyrighted: private pilot only. |
 
 ## Terms of use

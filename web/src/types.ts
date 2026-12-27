@@ -19,7 +19,12 @@ export interface Fx {
 
 export type MiniId = 'fragmento' | 'portada' | 'letra' | 'quiz' | 'linea' | 'duelo' | 'tararea' | 'mimica' | 'dibuja' | 'recitala'
 export type GiraPhase = 'lobby' | 'loading' | 'wheel' | 'buzz' | 'act' | 'dice' | 'move' | 'end'
-export type BoardLength = 'short' | 'medium' | 'long'
+/** Board sizes the host can pick. The values travel in snapshots and saves, so they never change */
+export enum BoardLength {
+	Short = 'short',
+	Medium = 'medium',
+	Long = 'long',
+}
 
 export interface Track {
 	id: number
@@ -31,11 +36,20 @@ export interface Track {
 	/** Deezer preview links expire within minutes: always `resolve` a track right before using it */
 	preview: string
 	year?: number
+	/** Where to buy or hear the whole song. It names the song, so it reaches the snapshot only in a reveal */
+	link?: string
+	provider?: MusicProvider
+}
+
+/** Where the real music comes from; the host picks it in the lobby. Values travel in snapshots and saves */
+export enum MusicProvider {
+	Deezer = 'deezer',
+	ITunes = 'itunes',
 }
 
 /** Everything the engine needs from the outside world about music */
 export interface MusicSource {
-	tracks(category: number): Promise<Track[]>
+	tracks(category: number, provider: MusicProvider): Promise<Track[]>
 	/** Fresh preview link and release year for a track about to be used */
 	resolve(track: Track): Promise<Track>
 	lyrics(track: Track): Promise<string[] | null>
@@ -78,9 +92,12 @@ export interface Answer {
 	detail?: string
 	cover?: string
 	lines?: string[]
+	/** Where to buy or hear the song: shown with the answer */
+	link?: string
 }
 
 export interface GiraOptions {
+	provider: MusicProvider
 	category: number
 	length: BoardLength
 }

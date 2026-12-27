@@ -5,10 +5,10 @@ import { type AdminRoom, DEMO, LOCAL_ROOMS, type Session, adminAct, adminRooms, 
 import { characterSvg } from './characters'
 import { demoMusic } from './demo'
 import { Gira, type SavedGira } from './engine'
-import { GIRA_CATEGORIES, deezerMusic } from './music'
+import { CATEGORY_NAMES, realMusic } from './music'
 import { type Channel, openChannel } from './realtime'
 import { playBlip, playClip } from './sound'
-import { AdminAction, type GiraOptions, type GiraSnapshot, type PadMessage, type RoomClosed, RoomNotice, RoomStatus } from './types'
+import { AdminAction, BoardLength, type GiraOptions, type GiraSnapshot, MusicProvider, type PadMessage, type RoomClosed, RoomNotice, RoomStatus } from './types'
 import { createUi } from './ui'
 
 const app = document.getElementById('app')!
@@ -22,7 +22,8 @@ const HEARTBEAT_MS = 4000
 const PAD_HELLO_MS = 15000
 const PAD_TIMEOUT_MS = 40000
 const esc = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const CATEGORY_NAMES = DEMO ? ['Canciones de demostración'] : GIRA_CATEGORIES.map((category) => category.name)
+// Demo mode has one made-up list and no provider to choose
+const CATEGORIES: Partial<Record<MusicProvider, string[]>> = DEMO ? { [MusicProvider.Deezer]: ['Canciones de demostración'] } : CATEGORY_NAMES
 
 function withParams(extra: Record<string, string>) {
 	const next = new URLSearchParams(DEMO ? { demo: '' } : {})
@@ -110,7 +111,7 @@ async function host(session: Session, resume?: StoredGame) {
 		scheduleSave()
 	}
 	const deps = {
-		music: DEMO ? demoMusic : deezerMusic,
+		music: DEMO ? demoMusic : realMusic,
 		sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 		now: () => Date.now(),
 		random: Math.random,
@@ -166,7 +167,7 @@ async function host(session: Session, resume?: StoredGame) {
 	}
 
 	app.innerHTML = ''
-	ui = createUi(app, { role: 'host', player: null, host: game, joinUrl: withParams({ sala: session.room }), categories: CATEGORY_NAMES, playClip, blip: playBlip, act: (player, cmd) => void game.command(player, cmd) })
+	ui = createUi(app, { role: 'host', player: null, host: game, joinUrl: withParams({ sala: session.room }), categories: CATEGORIES, playClip, blip: playBlip, act: (player, cmd) => void game.command(player, cmd) })
 	channel = openChannel(session, onPadMessage, (status) => ui?.setStatus(status))
 	ui.update(structuredClone(game.snap))
 
@@ -176,6 +177,10 @@ async function host(session: Session, resume?: StoredGame) {
 	addEventListener('pagehide', saveNow)
 	addEventListener('beforeunload', (event) => { if (game.snap.phase !== 'lobby' && game.snap.phase !== 'end') event.preventDefault() })
 }
+
+// Saved options are plain text from storage: only known enum values get through
+const isProvider = (value: unknown): value is MusicProvider => Object.values(MusicProvider).includes(value as MusicProvider)
+const isLength = (value: unknown): value is BoardLength => Object.values(BoardLength).includes(value as BoardLength)
 
 interface StoredGame {
 	session: Session
@@ -213,8 +218,10 @@ function clearGame() {
 function loadOptions(): Partial<GiraOptions> {
 	try {
 		const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Partial<GiraOptions>
-		// A category saved in another mode may not exist in this one
-		return { ...saved, category: Math.min(saved.category ?? 0, CATEGORY_NAMES.length - 1) }
+		// A provider or category saved in another mode may not exist in this one
+		const provider = isProvider(saved.provider) && CATEGORIES[saved.provider] ? saved.provider : MusicProvider.Deezer
+		const length = isLength(saved.length) ? saved.length : BoardLength.Medium
+		return { provider, length, category: Math.min(saved.category ?? 0, (CATEGORIES[provider]?.length ?? 1) - 1) }
 	} catch {
 		return {}
 	}
@@ -251,7 +258,7 @@ async function join(room: string) {
 		app.innerHTML = ''
 		const player = choice ?? null
 		ui = createUi(app, {
-			role: player == null ? 'viewer' : 'pad', player, categories: CATEGORY_NAMES,
+			role: player == null ? 'viewer' : 'pad', player, categories: CATEGORIES,
 			act: (id, cmd) => channel.publish({ t: 'cmd', pad: padId, player: id, cmd } satisfies PadMessage),
 		})
 		if (latest) ui.update(latest)
