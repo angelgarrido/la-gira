@@ -8,7 +8,7 @@ import { MOTION, confetti, replay } from './fx'
 import { type Point, roadPath, routePoints, stopsPerRow, townSigns } from './route'
 import { MINIS, PLAY_MODE_LABELS, playMode } from './minis'
 import type { ChannelStatus } from './realtime'
-import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, MusicProvider, BoardLength, type Player, type Role, SCREEN, type Square } from './types'
+import { type Answer, type Fx, type GiraCommand, type GiraSnapshot, MusicProvider, BoardLength, type Player, type Role, SCREEN, type Square, type Stimulus } from './types'
 
 export interface UiContext {
 	role: Role
@@ -93,12 +93,16 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	/** Difference between the host clock and this device's, so timers agree everywhere */
 	let clockOffset = 0
 	const lastHtml = new Map<string, string>()
+	/** Línea de tiempo: the song row being dragged on this device */
+	let dragging: { row: HTMLElement; list: HTMLElement; player: number } | null = null
 	const flashes = new Map<number, { mood: Mood; until: number }>()
 	const FLASH_MS = 2600
 
 	/** Touches the DOM only when the HTML changes, so focus, canvases and animations survive */
 	function setHtml(id: string, html: string) {
 		if (lastHtml.get(id) === html) return false
+		// Repainting would drop the card under the finger: catch up when it is let go
+		if (id === 'controls' && dragging) return false
 		const target = $(id)
 		const typing = target.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.keep === '1'
 		if (typing) return false // repainted when the field loses focus
@@ -343,7 +347,9 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		} else if (stim.kind === 'lyrics') {
 			body = `<div class="lyrics">${stim.lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>`
 		} else if (stim.kind === 'timeline') {
-			body = `<div class="timeline">${stim.songs.map((song) => `<div class="song"><b>${esc(song.label)}</b>${song.cover ? `<img alt="" src="${esc(song.cover)}">` : ''}<p>${esc(song.title)}</p><small>${esc(song.artist)}</small></div>`).join('')}</div>`
+			// In the answerer's order, live while they drag on their phone
+			const cards = arranged(stim).map((song) => `<div class="song"><b>${esc(song.label)}</b>${song.cover ? `<img alt="" src="${esc(song.cover)}">` : ''}<p>${esc(song.title)}</p><small>${esc(song.artist)}</small></div>`)
+			body = `<div class="timeline">${cards.join('')}</div><p class="arrow muted">Más antigua → más nueva</p>`
 		} else {
 			body = `<p class="question">${esc(stim.text)}</p>`
 		}
@@ -418,6 +424,21 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		return `<p class="pad-mini">${esc(MINIS[mini.id].name)} ${modeBadge(s)}</p>${canAct ? button('go', '¡A jugar!', sender(), 'primary wide big') : '<p class="status">Empieza la prueba…</p>'}`
 	}
 
+	type Timeline = Extract<Stimulus, { kind: 'timeline' }>
+	const arranged = (stim: Timeline) => stim.order.map((label) => stim.songs.find((song) => song.label === label)!)
+
+	/** Línea de tiempo: the answerer drags the songs (or moves them with ▲▼, which a TV remote can reach) and sends */
+	function arrangeControls(stim: Timeline, player: Player) {
+		const rows = arranged(stim).map((song, i, all) => `<li data-label="${esc(song.label)}">
+			<span class="grip" aria-hidden="true">⠿</span><b>${esc(song.label)}</b>${song.cover ? `<img alt="" src="${esc(song.cover)}">` : '<i></i>'}
+			<span class="what"><span>${esc(song.title)}</span><small>${esc(song.artist)}</small></span>
+			${button('move', '▲', player.id, 'ghost', `data-label="${esc(song.label)}" data-dir="-1" aria-label="Subir"${i === 0 ? ' disabled' : ''}`)}
+			${button('move', '▼', player.id, 'ghost', `data-label="${esc(song.label)}" data-dir="1" aria-label="Bajar"${i === all.length - 1 ? ' disabled' : ''}`)}
+		</li>`)
+		return `<p class="status">Arrastra de la más antigua (arriba) a la más nueva (abajo).</p>
+			<ol class="arrange" data-player="${player.id}">${rows.join('')}</ol>${button('send', 'Enviar orden', player.id, 'primary wide')}`
+	}
+
 	function buzzControls(s: GiraSnapshot) {
 		const buzz = s.buzz!
 		const neutral = sender()
@@ -426,6 +447,11 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (buzz.answering !== undefined) {
 			const answering = s.players[buzz.answering]
 			const iAnswer = ctx.role === 'pad' && ctx.player === buzz.answering
+			if (!buzz.answer && buzz.stimulus.kind === 'timeline') {
+				if (mine(answering)) return arrangeControls(buzz.stimulus, answering)
+				// Saying it aloud still works if the phone fails
+				return `<p class="status">${named(answering)} ordena las canciones${answering.pads ? ' en su móvil' : ''}.</p><div class="row">${canAct ? button('show', 'Ver respuesta', neutral) : ''}</div>`
+			}
 			if (!buzz.answer) return `<p class="status">Responde ${named(answering)} en voz alta.</p><div class="row">${canAct ? button('show', 'Ver respuesta', neutral, 'primary') : ''}${again}</div>`
 			if (iAnswer || !canAct) return '<p class="status">Los demás deciden si vale…</p>'
 			return `<p class="status">¿Ha acertado ${named(answering)}?</p><div class="row">${button('judge', 'Acertó', neutral, 'primary', 'data-ok="1"')}${button('judge', 'Falló', neutral, 'ghost', 'data-ok="0"')}</div>`
@@ -487,7 +513,10 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		else if (s.phase === 'act' && s.act) html = actControls(s)
 		else if (s.phase === 'dice' && s.dice) html = diceControls(s)
 		else if (s.phase === 'move' && s.move) html = moveControls(s)
+		const hadArrange = Boolean(root.querySelector('.arrange'))
 		setHtml('controls', html)
+		// The song rows don't scroll the page (they are dragged), so bring the list and its button into view
+		if (!hadArrange) root.querySelector('.arrange')?.parentElement?.lastElementChild?.scrollIntoView({ block: 'end' })
 	}
 
 	// ── Lobby and end ───────────────────────────────────────────────────────────
@@ -673,6 +702,7 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 	function toCommand(data: DOMStringMap): GiraCommand {
 		if (data.act === 'pick') return { a: 'pick', id: data.id as any }
 		if (data.act === 'judge') return { a: 'judge', ok: data.ok === '1' }
+		if (data.act === 'move') return { a: 'order', labels: moved(data.label!, Number(data.dir)) }
 		if (data.act === 'got') return { a: 'got', by: data.by === undefined ? undefined : Number(data.by) }
 		return { a: data.act } as GiraCommand
 	}
@@ -695,6 +725,50 @@ export function createUi(root: HTMLElement, ctx: UiContext) {
 		if (data.ui === 'lobby') host.backToLobby()
 		if (data.ui === 'retry') void host.retry()
 	})
+
+	/** The current timeline order with one song moved a place up (-1) or down (+1) */
+	function moved(label: string, direction: number) {
+		const stim = snap?.buzz?.stimulus
+		const order = stim?.kind === 'timeline' ? [...stim.order] : []
+		const from = order.indexOf(label)
+		const to = from + direction
+		if (from < 0 || to < 0 || to >= order.length) return order
+		;[order[from], order[to]] = [order[to], order[from]]
+		return order
+	}
+
+	// Línea de tiempo: drag a song by any part of its row except the ▲▼ buttons. The row moves in the
+	// page as it passes its neighbours' middle, and every new order goes to the screen at once.
+	root.addEventListener('pointerdown', (event) => {
+		const row = (event.target as HTMLElement).closest<HTMLElement>('.arrange li')
+		if (!row || (event.target as HTMLElement).closest('button')) return
+		const list = row.parentElement!
+		dragging = { row, list, player: Number(list.dataset.player) }
+		row.setPointerCapture(event.pointerId)
+		row.classList.add('lifted')
+	})
+	root.addEventListener('pointermove', (event) => {
+		if (!dragging) return
+		const { row, list, player } = dragging
+		const others = [...list.children].filter((other) => other !== row)
+		const before = others.find((other) => {
+			const box = other.getBoundingClientRect()
+			return event.clientY < box.top + box.height / 2
+		})
+		if (before === row.nextElementSibling || (!before && row === list.lastElementChild)) return
+		list.insertBefore(row, before ?? null)
+		const labels = [...list.children].map((item) => (item as HTMLElement).dataset.label!)
+		ctx.act(player, { a: 'order', labels })
+	})
+	const drop = () => {
+		if (!dragging) return
+		dragging.row.classList.remove('lifted')
+		dragging = null
+		// The rows were moved by hand, so the last painted html no longer matches the page
+		lastHtml.delete('controls')
+		if (snap) paint(snap)
+	}
+	for (const type of ['pointerup', 'pointercancel']) root.addEventListener(type, drop)
 
 	// Hold to peek: the secret shows only while the button is held down
 	const setPeek = (event: Event, on: boolean) => {

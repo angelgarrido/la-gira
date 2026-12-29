@@ -89,6 +89,8 @@ export class Gira {
 	private known: Track[] = []
 	/** The answer of the item in play; it enters the snapshot only when revealed */
 	private answer: Answer | null = null
+	/** Línea de tiempo: the labels oldest first, kept off the snapshot like the answer */
+	private rightOrder: string[] = []
 	private plan: Performance[] = []
 	private acted = new Map<number, number>()
 	private dueled = new Map<number, number>()
@@ -356,8 +358,10 @@ export class Gira {
 				text: timeline.ordered.map(label).join(' · '),
 				lines: timeline.ordered.map((song) => `${label(song)} · «${song.title}», ${song.artist} (${song.year})`),
 			}
+			this.rightOrder = timeline.ordered.map(label)
 			const songs = timeline.shown.map((song) => ({ label: label(song), title: song.title, artist: song.artist, cover: song.cover }))
-			buzz = { prompt: 'De la más antigua a la más nueva', stimulus: { kind: 'timeline', songs }, steps: 1 }
+			const order = songs.map((song) => song.label)
+			buzz = { prompt: 'De la más antigua a la más nueva', stimulus: { kind: 'timeline', songs, order }, steps: 1 }
 		} else if (id === 'quiz') {
 			const question = makeQuestion(track, this.known, this.deps.random)
 			this.answer = { text: question.answer, cover, link: track.link }
@@ -452,6 +456,15 @@ export class Gira {
 				if (buzz.answering === undefined || buzz.answer) return
 				buzz.answer = this.answer!
 				return this.emit()
+			case 'order':
+				if (!this.mayArrange(playerId) || buzz.stimulus.kind !== 'timeline') return
+				if (!isArrangement(cmd.labels, buzz.stimulus.songs.map((song) => song.label))) return
+				buzz.stimulus.order = [...cmd.labels]
+				return this.emit()
+			case 'send':
+				if (!this.mayArrange(playerId) || buzz.stimulus.kind !== 'timeline') return
+				buzz.answer = this.answer!
+				return this.judgeBuzz(buzz.stimulus.order.every((label, i) => label === this.rightOrder[i]))
 			case 'judge':
 				// Nobody marks their own answer
 				if (!buzz.answer || buzz.done || buzz.answering === undefined || playerId === buzz.answering) return
@@ -461,6 +474,12 @@ export class Gira {
 				if (buzz.bis === undefined) return this.nextItem()
 				return s.winner !== undefined ? this.finish() : this.afterMove()
 		}
+	}
+
+	/** Línea de tiempo: only whoever buzzed arranges the songs, and only until the answer is out */
+	private mayArrange(playerId: number) {
+		const buzz = this.snap.buzz!
+		return !buzz.done && !buzz.answer && buzz.answering !== undefined && playerId === buzz.answering
 	}
 
 	private judgeBuzz(ok: boolean) {
@@ -849,3 +868,8 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 }
 
 export { BOARD_SIZES }
+
+/** The same labels, each once, in any order: what a pad may send as a timeline arrangement */
+function isArrangement(labels: unknown, expected: string[]) {
+	return Array.isArray(labels) && labels.length === expected.length && expected.every((label) => labels.includes(label))
+}

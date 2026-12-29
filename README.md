@@ -27,7 +27,7 @@ Todo se dice **en voz alta**. Nadie escribe: la respuesta se grita y el resto de
 | Adivina la letra | Pulsador | La letra en pantalla con puntos donde faltan palabras |
 | Quiz | Pulsador | Una pregunta sobre la canción con el fragmento de fondo |
 | Duelo | Pulsador | Dos jugadores al azar, cara a cara: solo ellos pueden pulsar y el resto hace de jurado. Nadie repite duelo hasta que hayan jugado todos |
-| Línea de tiempo | Pulsador | Salen cuatro canciones sin su año; quien pulsa las ordena en voz alta de la más antigua a la más nueva |
+| Línea de tiempo | Pulsador | Salen cuatro canciones sin su año; quien pulsa las ordena en su móvil, arrastrándolas de la más antigua a la más nueva, y la pantalla enseña el orden mientras lo cambia. Al enviarlo, el juego lo comprueba solo. Sin móvil se ordenan desde la pantalla con ▲▼, y si falla el móvil se puede decir en voz alta y que juzguen los demás |
 | Tararea | Actuación | Alguien tararea sin letra |
 | Mímica | Actuación | Sin hablar ni cantar: el título o el grupo |
 | Dibuja el título | Actuación | Se dibuja en el móvil y se ve en la pantalla |
