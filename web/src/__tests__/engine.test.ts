@@ -784,6 +784,17 @@ describe('saving and restoring the game', () => {
 		return { restored: restored!, clock, snapshots }
 	}
 
+	it('a línea de tiempo sent after a reload is still checked against the right order', async () => {
+		const { game } = await newGame(3)
+		await play(game, 'linea')
+		await game.command(1, { a: 'buzz' })
+		const right = secretAnswer(game).text.split(' · ')
+		const { restored } = reload(game)
+		await restored.command(1, { a: 'order', labels: right })
+		await restored.command(1, { a: 'send' })
+		expect(restored.snap.players.map((p) => p.points)).toEqual([0, 2, 0])
+	})
+
 	it('a restored game carries on where it was, with the answer still secret', async () => {
 		const { game, s } = await newGame(3)
 		await play(game, 'fragmento')

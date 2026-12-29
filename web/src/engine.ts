@@ -59,7 +59,7 @@ interface Performance {
 export const defaultOptions = (): GiraOptions => ({ provider: MusicProvider.Deezer, category: 0, length: BoardLength.Medium })
 
 /** Bump whenever `SavedGira` changes shape, so an older save is dropped instead of misread */
-export const SAVE_FORMAT = 1
+export const SAVE_FORMAT = 2
 /** What a reloaded host screen needs to carry on: the snapshot plus the engine's private state */
 export interface SavedGira {
 	format: number
@@ -68,6 +68,7 @@ export interface SavedGira {
 	deck: Track[]
 	known: Track[]
 	answer: Answer | null
+	rightOrder: string[]
 	plan: Performance[]
 	acted: [number, number][]
 	dueled: [number, number][]
@@ -130,7 +131,7 @@ export class Gira {
 
 	private capture(): SavedGira {
 		return structuredClone({
-			format: SAVE_FORMAT, snap: this.snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer,
+			format: SAVE_FORMAT, snap: this.snap, pool: this.pool, deck: this.deck, known: this.known, answer: this.answer, rightOrder: this.rightOrder,
 			plan: this.plan, acted: [...this.acted], dueled: [...this.dueled], lastMini: this.lastMini, finishers: this.finishers, fxId: this.fxId,
 		})
 	}
@@ -150,7 +151,7 @@ export class Gira {
 	static restore(deps: Deps, data: unknown): Gira | null {
 		const saved = data as Partial<SavedGira> | null
 		if (!saved || typeof saved !== 'object' || saved.format !== SAVE_FORMAT || saved.snap?.game !== 'gira') return null
-		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.plan, saved.acted, saved.dueled, saved.finishers]
+		const lists = [saved.snap.players, saved.snap.board, saved.pool, saved.deck, saved.known, saved.rightOrder, saved.plan, saved.acted, saved.dueled, saved.finishers]
 		if (!lists.every(Array.isArray) || typeof saved.snap.room !== 'string') return null
 		return new Gira(deps, saved.snap.room, saved as SavedGira)
 	}
@@ -160,6 +161,7 @@ export class Gira {
 		this.deck = saved.deck
 		this.known = saved.known
 		this.answer = saved.answer
+		this.rightOrder = saved.rightOrder
 		this.plan = saved.plan
 		this.acted = new Map(saved.acted)
 		this.dueled = new Map(saved.dueled)
