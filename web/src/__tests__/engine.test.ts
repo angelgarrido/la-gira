@@ -299,6 +299,99 @@ describe('buzzer minigames', () => {
 		expect(points(game)[1]).toBe(2)
 	})
 
+	describe('línea de tiempo ordered on the phone', () => {
+		const timeline = (game: Gira) => {
+			const stim = game.snap.buzz!.stimulus
+			if (stim.kind !== 'timeline') throw new Error('not a timeline')
+			return stim
+		}
+		const rightOrder = (game: Gira) => secretAnswer(game).text.split(' · ')
+
+		it('starts in the order shown and follows the answerer live', async () => {
+			const { game, s } = await newGame(3)
+			await play(game, 'linea')
+			expect(timeline(game).order).toEqual(['A', 'B', 'C', 'D'])
+			await game.command(1, { a: 'buzz' })
+			await game.command(1, { a: 'order', labels: ['D', 'C', 'B', 'A'] })
+			expect(timeline(game).order).toEqual(['D', 'C', 'B', 'A'])
+			// Arranging gives nothing away and decides nothing
+			expect(s.buzz!.answer).toBeUndefined()
+			expect(s.buzz!.done).toBe(false)
+		})
+
+		it('sending the right order scores without anyone judging', async () => {
+			const { game, s } = await newGame(3)
+			await play(game, 'linea')
+			await game.command(1, { a: 'buzz' })
+			await game.command(1, { a: 'order', labels: rightOrder(game) })
+			await game.command(1, { a: 'send' })
+			expect(s.buzz!.done).toBe(true)
+			expect(s.buzz!.answer!.text).toBe(rightOrder(game).join(' · '))
+			expect(points(game)).toEqual([0, 2, 0])
+		})
+
+		it('sending a wrong order costs a point and closes the item', async () => {
+			const { game, s } = await newGame(3)
+			await play(game, 'linea')
+			await game.command(1, { a: 'buzz' })
+			await game.command(1, { a: 'order', labels: [...rightOrder(game)].reverse() })
+			await game.command(1, { a: 'send' })
+			expect(s.buzz!.done).toBe(true)
+			expect(s.buzz!.answer).toBeDefined()
+			expect(points(game)).toEqual([0, -1, 0])
+			await game.command(2, { a: 'buzz' })
+			expect(s.buzz!.answering).toBe(1)
+		})
+
+		it.each([
+			['someone other than the answerer', 2, ['D', 'C', 'B', 'A']],
+			['the screen', SCREEN, ['D', 'C', 'B', 'A']],
+			['a missing song', 1, ['D', 'C', 'B']],
+			['a repeated song', 1, ['D', 'C', 'B', 'B']],
+			['an unknown song', 1, ['D', 'C', 'B', 'E']],
+		])('ignores an order from %s', async (_case, who, labels) => {
+			const { game } = await newGame(3)
+			await play(game, 'linea')
+			await game.command(1, { a: 'buzz' })
+			await game.command(who, { a: 'order', labels })
+			expect(timeline(game).order).toEqual(['A', 'B', 'C', 'D'])
+		})
+
+		it('ignores orders before anyone buzzes and once the answer is out', async () => {
+			const { game } = await newGame(3)
+			await play(game, 'linea')
+			await game.command(1, { a: 'order', labels: ['D', 'C', 'B', 'A'] })
+			expect(timeline(game).order).toEqual(['A', 'B', 'C', 'D'])
+			await game.command(1, { a: 'buzz' })
+			await game.command(2, { a: 'show' })
+			await game.command(1, { a: 'order', labels: ['D', 'C', 'B', 'A'] })
+			await game.command(1, { a: 'send' })
+			expect(timeline(game).order).toEqual(['A', 'B', 'C', 'D'])
+			expect(points(game)).toEqual([0, 0, 0])
+		})
+
+		it.each([
+			['someone other than the answerer', 2],
+			['the screen', SCREEN],
+		])('only the answerer can send (not %s)', async (_case, who) => {
+			const { game, s } = await newGame(3)
+			await play(game, 'linea')
+			await game.command(1, { a: 'buzz' })
+			await game.command(who, { a: 'send' })
+			expect(s.buzz!.done).toBe(false)
+			expect(points(game)).toEqual([0, 0, 0])
+		})
+
+		it('order and send do nothing in other buzzer minigames', async () => {
+			const { game, s } = await newGame(3)
+			await play(game, 'quiz')
+			await game.command(1, { a: 'buzz' })
+			await game.command(1, { a: 'send' })
+			expect(s.buzz!.done).toBe(false)
+			expect(s.buzz!.answer).toBeUndefined()
+		})
+	})
+
 	it('línea de tiempo becomes a song clip when the songs have no years', async () => {
 		const noYears: MusicSource = { ...demoMusic, tracks: async () => DEMO_TRACKS.map((t) => ({ ...t, year: undefined })), resolve: async (t) => t }
 		const { game, s } = await newGame(3, noYears)
@@ -690,6 +783,17 @@ describe('saving and restoring the game', () => {
 		const restored = Gira.restore({ music: demoMusic, sleep: clock.sleep, now: clock.now, random: seeded(seed), onChange: (s) => snapshots.push(s) }, saved)
 		return { restored: restored!, clock, snapshots }
 	}
+
+	it('a línea de tiempo sent after a reload is still checked against the right order', async () => {
+		const { game } = await newGame(3)
+		await play(game, 'linea')
+		await game.command(1, { a: 'buzz' })
+		const right = secretAnswer(game).text.split(' · ')
+		const { restored } = reload(game)
+		await restored.command(1, { a: 'order', labels: right })
+		await restored.command(1, { a: 'send' })
+		expect(restored.snap.players.map((p) => p.points)).toEqual([0, 2, 0])
+	})
 
 	it('a restored game carries on where it was, with the answer still secret', async () => {
 		const { game, s } = await newGame(3)

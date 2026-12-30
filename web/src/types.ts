@@ -96,8 +96,11 @@ export type Stimulus =
 	| { kind: 'image'; url: string; mode: 'blur' | 'puzzle'; level: number; tiles: number[] }
 	| { kind: 'lyrics'; lines: string[] }
 	| { kind: 'question'; text: string }
-	/** Línea de tiempo: songs to put in order, never with their year (that is the answer) */
-	| { kind: 'timeline'; songs: { label: string; title: string; artist: string; cover: string }[] }
+	/**
+	 * Línea de tiempo: songs to put in order, never with their year (that is the answer).
+	 * `order` is the answerer's arrangement as labels, updated live while they drag.
+	 */
+	| { kind: 'timeline'; songs: { label: string; title: string; artist: string; cover: string }[]; order: string[] }
 
 export interface Answer {
 	text: string
@@ -191,6 +194,10 @@ export type GiraCommand =
 	| { a: 'giveup' }
 	| { a: 'show' }
 	| { a: 'judge'; ok: boolean }
+	/** Línea de tiempo: the answerer rearranges the songs (labels, oldest first) */
+	| { a: 'order'; labels: string[] }
+	/** Línea de tiempo: the answerer locks in their order and the screen checks it */
+	| { a: 'send' }
 	| { a: 'start' }
 	| { a: 'pass' }
 	| { a: 'got'; by?: number }
